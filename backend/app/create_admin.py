@@ -9,7 +9,7 @@ import os
 
 from sqlalchemy.exc import IntegrityError
 
-from app.database import Base, SessionLocal, engine
+from app.database import SessionLocal
 from app.models import User
 from app.security import hash_password
 
@@ -22,10 +22,11 @@ def main() -> None:
     if len(password) < 12:
         raise SystemExit("INITIAL_ADMIN_PASSWORD must be at least 12 characters.")
 
-    Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         if db.query(User).filter(User.email == email).first():
             raise SystemExit("That account already exists; no changes made.")
+        if db.query(User).filter(User.is_admin.is_(True)).first():
+            raise SystemExit("An administrator already exists. Bootstrap is restricted to the first admin; use a reviewed admin-management process for additional accounts.")
         db.add(User(email=email, password_hash=hash_password(password), is_admin=True))
         try:
             db.commit()
