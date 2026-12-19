@@ -119,3 +119,24 @@ class PaymentIntent(Base):
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False, index=True)
     transaction_id: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class NetworkNode(Base):
+    """Tenant-owned router/AP enrolled to the central network control plane."""
+
+    __tablename__ = "network_nodes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True, nullable=False)
+    node_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    vendor: Mapped[str] = mapped_column(String(40), nullable=False)
+    model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    hardware_revision: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    firmware_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    management_protocol: Mapped[str] = mapped_column(String(32), nullable=False)
+    enrollment_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    node_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False, index=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    telemetry_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
