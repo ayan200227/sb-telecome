@@ -83,3 +83,17 @@ Maintain a tested matrix with vendor, exact model, hardware revision, RouterOS/O
 ## Current implementation status
 
 The current repository is still an early FastAPI foundation. It has a router hardware catalog model, but no live MikroTik adapter, no OpenWrt agent, no node enrollment/heartbeat, no topology service and no real router connectivity. This document defines the implementation target; it does not claim these features are already deployed.
+
+
+## Implemented in the current branch (initial node-control slice)
+
+The branch now includes:
+- `NetworkNode` inventory model linked to an approved tenant.
+- Admin-only one-time enrollment creation; enrollment tokens are stored hashed and expire after 15 minutes.
+- Public enrollment exchange that consumes the one-time token and returns a node bearer credential once; only its hash is stored.
+- Authenticated heartbeat endpoint with bounded telemetry fields and online/degraded status.
+- Admin inventory listing and credential revocation.
+- Alembic revision `0003_network_nodes` and Caddy proxy route for `/network*`.
+- API tests for enrollment, token reuse rejection, heartbeat authentication, inventory listing and revocation.
+
+This is the initial secure inventory/heartbeat slice, not a full router adapter. It does not yet establish RouterOS REST/API or OpenWrt ubus/SSH sessions, collect actual router interfaces/PPPoE/Hotspot sessions, provide an automatic offline detector, or execute configuration changes. The heartbeat must be sent by a separately deployed node agent; no such agent is shipped yet.
