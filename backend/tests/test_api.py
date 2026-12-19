@@ -208,3 +208,15 @@ def test_only_platform_admin_can_approve_business_and_owner_sees_own_tenant(clie
     denied = client.patch(f"/businesses/{business_id}/status", json={"status": "suspended"})
     assert denied.status_code == 403
     app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_bangla_business_name_is_accepted(client):
+    response = client.post("/businesses/register", json={
+        "business_name": "এস বি টেলিকম",
+        "contact_phone": "01700000003",
+        "email": "bangla@business.example",
+        "password": "a-long-business-password",
+    })
+    assert response.status_code == 201
+    assert response.json()["name"] == "এস বি টেলিকম"
+    assert response.json()["slug"].startswith("business-")
