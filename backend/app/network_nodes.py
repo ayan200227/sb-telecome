@@ -18,6 +18,7 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.models import Business, NetworkNode, User
 from app.routers import require_admin
+from app.router_adapters import get_adapter_catalog
 
 router = APIRouter(prefix="/network/nodes", tags=["network nodes"])
 PROTOCOLS = {"routeros_api", "routeros_rest", "openwrt_ssh", "openwrt_ubus", "snmpv3", "agent"}
@@ -154,3 +155,11 @@ def revoke_node(
     node.node_token_hash = None
     db.commit()
     return None
+
+
+@router.get("/adapters/catalog")
+def adapter_catalog(
+    _admin: Annotated[User, Depends(require_admin)],
+):
+    """Show supported adapter families and current integration readiness."""
+    return get_adapter_catalog()
