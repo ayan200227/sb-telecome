@@ -85,6 +85,7 @@ def create_enrollment(
         hardware_revision=payload.hardware_revision,
         management_protocol=protocol,
         enrollment_token_hash=_digest(token),
+        enrollment_expires_at=datetime.now(timezone.utc) + __import__('datetime').timedelta(minutes=15),
         status="pending",
     )
     db.add(node)
@@ -97,10 +98,11 @@ def create_enrollment(
 @router.post("/enroll", status_code=status.HTTP_200_OK)
 def enroll_node(payload: NodeEnroll, db: Annotated[Session, Depends(get_db)]):
     node = db.scalar(select(NetworkNode).where(NetworkNode.enrollment_token_hash == _digest(payload.enrollment_token)))
-    if not node or node.status != "pending":
+    if not node or node.status != "pending" or not node.enrollment_expires_at or node.enrollment_expires_at.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc):
         raise HTTPException(status_code=401, detail="Invalid or already-used enrollment token")
     node_token = secrets.token_urlsafe(48)
     node.enrollment_token_hash = None
+    node.enrollment_expires_at = None
     node.node_token_hash = _digest(node_token)
     node.firmware_version = payload.firmware_version
     node.status = "offline"
@@ -148,6 +150,7 @@ def revoke_node(
         raise HTTPException(status_code=404, detail="Network node not found")
     node.status = "revoked"
     node.enrollment_token_hash = None
+    node.enrollment_expires_at = None
     node.node_token_hash = None
     db.commit()
     return None
