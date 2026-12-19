@@ -6,28 +6,26 @@ from fastapi import FastAPI
 
 from app.auth import router as auth_router
 from app.database import Base, engine
+from app.routers import router as router_catalog
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Create the initial schema for the starter deployment.
-
-    Production deployments should move schema changes to Alembic migrations.
-    """
+    """Create starter tables; production should use Alembic migrations."""
     Base.metadata.create_all(bind=engine)
     yield
 
 
 app = FastAPI(
     title="SB TELECOME API",
-    version="0.2.0",
+    version="0.3.0",
     description="Backend foundation for router and hotspot management.",
     lifespan=lifespan,
 )
 app.include_router(auth_router)
+app.include_router(router_catalog)
 
 
 @app.get("/health", tags=["system"])
 async def health_check() -> dict[str, str]:
-    """Return a lightweight process health status."""
-    return {"status": "ok", "service": "sb-telecome-api", "version": "0.2.0"}
+    return {"status": "ok", "service": "sb-telecome-api", "version": "0.3.0"}
