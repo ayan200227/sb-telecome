@@ -48,3 +48,17 @@ jobs:
       - name: Validate portal HTML integration and JavaScript syntax
         working-directory: frontend
         run: python check.py
+
+  container-check:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-postgres-password-not-for-production
+      REDIS_PASSWORD: ci-redis-password-not-for-production
+      JWT_SECRET_KEY: ci-only-secret-do-not-use-outside-tests-123456789
+      DOMAIN: example.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose production configuration
+        run: docker compose config --quiet
+      - name: Build production API and portal images
+        run: docker compose build api web
