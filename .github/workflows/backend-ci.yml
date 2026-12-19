@@ -32,3 +32,5 @@ jobs:
           pip install pytest httpx
       - name: Run API tests
         run: PYTHONPATH=. pytest -q
+      - name: Audit Python dependencies for known vulnerabilities
+        run: pip install pip-audit && pip-audit -r requirements.txt
