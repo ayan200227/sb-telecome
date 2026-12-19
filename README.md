@@ -61,6 +61,18 @@ python -m app.create_admin
 
 This is a one-time CLI operation. Never commit `.env`, passwords, JWT secrets, payment credentials, or router credentials. Production requires a strong random `JWT_SECRET_KEY`, PostgreSQL, HTTPS, migrations, backups, rate limiting, and monitoring.
 
+## Security baseline and production gate
+
+Security controls currently in the code:
+- Passwords are hashed with Argon2 via pwdlib; there is no public administrator-registration endpoint.
+- JWT signing requires a deployment-provided secret of at least 32 characters; placeholder secrets are rejected.
+- Access tokens expire within 5–60 minutes (15 minutes by default) and require issuer, audience, expiry, issued-at, and not-before claims.
+- The signing algorithm is fixed to HS256 in code; the token cannot select its own algorithm.
+- API responses include baseline browser security headers. In production, HTTPS redirect, HSTS, trusted-host allowlisting, and disabled interactive API docs are enabled.
+- GitHub Actions runs automated API tests and a scheduled Python dependency vulnerability audit.
+
+This is a security baseline, not a claim of complete production security. Before handling real customers or money, still implement and independently test: MFA for privileged accounts, distributed login/API rate limiting, refresh-token rotation and revocation, account lockout and recovery, CSRF protection for cookie-based sessions, database migrations and least-privilege database credentials, encrypted backups and restore drills, centralized monitoring/alerting, formal secret scanning and incident response, router mutual authentication and signed commands, and payment webhook signature/idempotency checks. Production deployment must set `APP_ENV=production`, a unique random `JWT_SECRET_KEY`, and exact `ALLOWED_HOSTS`; terminate HTTPS correctly at the trusted proxy and configure proxy headers safely.
+
 ## Router and firmware safety
 
 A router must not be offered a firmware image until its exact model, hardware revision, flash layout, and OpenWrt target are verified. Similar model names do not prove compatibility. The catalog currently stores candidate profiles as unsupported by default; adding a record does not mean a firmware image exists or is safe to flash.
