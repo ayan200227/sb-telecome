@@ -2,6 +2,9 @@
   encode zstd gzip
   @api path /auth* /businesses* /hotspot* /router-models* /health
   handle @api {
+    request_body {
+      max_size 2MB
+    }
     reverse_proxy api:8000
   }
   handle {
@@ -9,6 +12,7 @@
     try_files {path} /index.html
     file_server
     header {
+      -Server
       X-Content-Type-Options "nosniff"
       X-Frame-Options "DENY"
       Referrer-Policy "strict-origin-when-cross-origin"
