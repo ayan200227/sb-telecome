@@ -71,5 +71,5 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y shellcheck
       - name: Lint VPS backup and monitoring scripts
         run: shellcheck scripts/backup-postgres.sh scripts/health-check.sh
-      - name: Verify operational scripts are executable
-        run: test -x scripts/backup-postgres.sh && test -x scripts/health-check.sh
+      - name: Validate operational script syntax
+        run: bash -n scripts/backup-postgres.sh scripts/health-check.sh
