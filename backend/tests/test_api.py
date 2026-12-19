@@ -29,7 +29,7 @@ def client():
 
     app.dependency_overrides[get_db] = override_get_db
     with TestingSession() as session:
-        session.add(User(email="admin@example.test", password_hash=hash_password("a-long-test-password"), is_admin=True))
+        session.add(User(email="admin@example.com", password_hash=hash_password("a-long-test-password"), is_admin=True))
         session.commit()
     with TestClient(app) as test_client:
         yield test_client
@@ -58,7 +58,7 @@ def test_router_catalog_requires_authentication(client):
 
 def test_non_admin_cannot_read_router_catalog(client):
     app.dependency_overrides[get_current_user] = lambda: User(
-        id=2, email="operator@example.test", password_hash="not-used", is_admin=False
+        id=2, email="operator@example.com", password_hash="not-used", is_admin=False
     )
     response = client.get("/router-models")
     assert response.status_code == 403
@@ -67,7 +67,7 @@ def test_non_admin_cannot_read_router_catalog(client):
 
 def test_admin_can_register_exact_hardware_revision(client):
     app.dependency_overrides[get_current_user] = lambda: User(
-        id=1, email="admin@example.test", password_hash="not-used", is_admin=True
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
     )
     payload = {
         "vendor": "Example",
@@ -90,7 +90,7 @@ def test_admin_can_register_exact_hardware_revision(client):
 
 
 def test_refresh_token_rotates_and_old_token_is_rejected(client):
-    login = client.post("/auth/token", data={"username": "admin@example.test", "password": "a-long-test-password"})
+    login = client.post("/auth/token", data={"username": "admin@example.com", "password": "a-long-test-password"})
     assert login.status_code == 200
     original = login.json()
     assert client.get("/auth/me", headers={"Authorization": f"Bearer {original['access_token']}"}).status_code == 200
@@ -104,7 +104,7 @@ def test_refresh_token_rotates_and_old_token_is_rejected(client):
 
 
 def test_logout_revokes_current_session(client):
-    login = client.post("/auth/token", data={"username": "admin@example.test", "password": "a-long-test-password"})
+    login = client.post("/auth/token", data={"username": "admin@example.com", "password": "a-long-test-password"})
     access = login.json()["access_token"]
     headers = {"Authorization": f"Bearer {access}"}
     logout = client.post("/auth/logout", headers=headers)
