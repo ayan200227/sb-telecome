@@ -68,6 +68,7 @@ Security controls currently in the code:
 - JWT signing requires a deployment-provided secret of at least 32 characters; placeholder secrets are rejected.
 - Access tokens expire within 5–60 minutes (15 minutes by default) and require issuer, audience, expiry, issued-at, and not-before claims.
 - The signing algorithm is fixed to HS256 in code; the token cannot select its own algorithm.
+- Redis-backed shared rate limits: 5 login attempts/minute per client IP and 120 API requests/minute per client IP. Production startup requires a reachable Redis service; the limiter is shared across app instances using Redis.
 - API responses include baseline browser security headers. In production, HTTPS redirect, HSTS, trusted-host allowlisting, and disabled interactive API docs are enabled.
 - GitHub Actions runs automated API tests and a scheduled Python dependency vulnerability audit.
 
