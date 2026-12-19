@@ -16,7 +16,9 @@
 
 ## Important limitations
 - This compose stack is a deployment foundation, not proof of a live deployment. It requires a real VPS, DNS, and secret values.
-- The current API initializes tables with SQLAlchemy `create_all`; it does not yet include Alembic migrations. Before upgrading an existing production database, introduce and test migrations.
-- Payment collection, bKash/Nagad merchant callbacks, MikroTik/RouterOS provisioning and voucher redemption are not implemented. The current voucher endpoint only issues codes; it does not activate router access.
+- The backend now includes Alembic configuration and an initial schema migration, and the production container runs `alembic upgrade head` before starting the API. The initial migration currently derives tables from ORM metadata; review and test it against a clean PostgreSQL database and a backup-restored database before any production upgrade.
+- The router catalog is administrative metadata only; real router agent enrollment, authenticated provisioning, live session control, and voucher redemption are not implemented.
+- Payment collection and verified/idempotent bKash/Nagad merchant callbacks are not implemented.
+- Hotspot plans and vouchers are currently platform-admin managed and are not fully tenant-scoped. Do not treat this as a finished multi-tenant commercial portal.
 - Configure a monitored backup schedule, alerting, firewall/SSH hardening, and a restore drill with the VPS provider.
 - Never expose PostgreSQL or Redis ports publicly. Keep `.env` out of source control.
