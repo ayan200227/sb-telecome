@@ -1,28 +1,35 @@
 # SB TELECOME
 
-SB TELECOME is an open-source foundation for a router and hotspot management platform, with a model-aware OpenWrt firmware build workflow.
+SB TELECOME is a staged router and hotspot management platform built around OpenWrt-compatible hardware.
 
-## Project status
+## Current implementation status
 
-This repository contains the initial backend foundation only. It is **not yet** a production-ready hotspot system, firmware builder, payment gateway, or router management service.
+This repository is an early backend foundation, not a production service. Implemented:
 
-## Planned modules
+- FastAPI application with health endpoint and interactive API docs.
+- Email/password login with Argon2 password hashing and short-lived JWT access tokens.
+- One-time command-line creation of the first administrator; no public admin signup.
+- Admin-only router hardware catalog. Each record includes exact hardware revision, OpenWrt target, and image profile.
+- Duplicate prevention for the same vendor/model/hardware revision.
+- Basic API tests and a GitHub Actions CI workflow.
 
-- **API backend:** authenticated management API and health checks.
-- **Router registry:** record router models, hardware targets, and supported firmware profiles.
-- **Firmware pipeline:** reproducible OpenWrt builds for explicitly supported device targets.
-- **Hotspot management:** customers, access plans, vouchers, sessions, and bandwidth policies.
-- **Payments:** provider integrations only after official merchant credentials and webhook verification are configured.
-- **Admin console:** operator and platform administration with role-based access.
+Not implemented yet: actual OpenWrt image compilation, device flashing, router connectivity/management, customer accounts, hotspot plans/vouchers/sessions, payment gateway processing, production hosting, and a finished web admin interface.
 
 ## Repository layout
 
 ```text
-backend/       FastAPI service
-docs/          architecture and operational notes
+backend/
+  app/                  FastAPI application
+  tests/                API tests
+  requirements.txt      Runtime dependencies
+  requirements-dev.txt  Test dependencies
+docs/
+  architecture.md       System design and delivery phases
+.github/workflows/
+  backend-ci.yml        Automated test workflow
 ```
 
-## Local development
+## Run locally
 
 Requirements: Python 3.11+
 
@@ -31,38 +38,37 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/health` for the service health check and `http://127.0.0.1:8000/docs` for the API schema.
+Open `http://127.0.0.1:8000/docs` for the API documentation and `http://127.0.0.1:8000/health` for the health check.
 
-## Safety and deployment
+Run tests:
 
-Do not flash firmware onto a router unless its exact hardware revision and supported OpenWrt target have been verified. Never store passwords, API keys, payment secrets, or router credentials in Git. Use environment variables or a secrets manager.
+```bash
+pip install -r requirements-dev.txt
+PYTHONPATH=. pytest -q
+```
+
+## First administrator
+
+From the `backend/` directory, set `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` in the environment. Use a unique password of at least 12 characters, then run:
+
+```bash
+python -m app.create_admin
+```
+
+This is a one-time CLI operation. Never commit `.env`, passwords, JWT secrets, payment credentials, or router credentials. Production requires a strong random `JWT_SECRET_KEY`, PostgreSQL, HTTPS, migrations, backups, rate limiting, and monitoring.
+
+## Router and firmware safety
+
+A router must not be offered a firmware image until its exact model, hardware revision, flash layout, and OpenWrt target are verified. Similar model names do not prove compatibility. The catalog currently stores candidate profiles as unsupported by default; adding a record does not mean a firmware image exists or is safe to flash.
+
+## Payments
+
+No real payments are enabled. Payment success must be verified server-to-server using official provider integration and signed webhooks; a browser redirect or client-side status is not proof of payment.
 
 ## License
 
-License not yet selected.
-
-
-## Backend: initial authentication foundation
-
-The `backend/` directory now contains a FastAPI starter with SQLAlchemy account storage, Argon2 password hashing, signed short-lived JWT access tokens, and authenticated account lookup.
-
-### Run locally
-
-```bash
-cd backend
-python -m venv .venv
-# Activate the virtual environment, then:
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-The API health endpoint is `GET /health`. The authentication endpoints are `POST /auth/token` (form fields: `username` = email, `password`) and `GET /auth/me` (Bearer token).
-
-### Create the first administrator
-
-Set `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` in your shell environment. Use a unique password of at least 12 characters. Then run `python -m app.create_admin` from the `backend/` directory. This is a one-time CLI operation; there is deliberately no public administrator-registration endpoint. Never commit `.env` or real secrets. Before production, set a strong random `JWT_SECRET_KEY`, configure PostgreSQL, HTTPS, backups, rate limiting, and database migrations (Alembic).
-
-**Status:** this is an initial backend foundation only. It has not yet been deployed or independently tested in a live environment. Router provisioning, OpenWrt image builds, hotspot vouchers, and payment gateway integrations are not implemented yet.
+Not selected yet.
