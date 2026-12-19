@@ -20,7 +20,8 @@ from app.businesses import router as businesses_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize shared infrastructure; production fails closed without Redis."""
-    Base.metadata.create_all(bind=engine)
+    if settings.app_env.lower() != "production":
+        Base.metadata.create_all(bind=engine)
     app.state.redis = None
     if settings.redis_url:
         redis_client = Redis.from_url(settings.redis_url, decode_responses=True)
