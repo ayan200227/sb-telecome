@@ -85,6 +85,10 @@ Security controls currently in the code:
 
 This is a security baseline, not a claim of complete production security. Before handling real customers or money, still implement and independently test: MFA for privileged accounts, account lockout and recovery, CSRF protection if cookie-based sessions are introduced, Alembic database migrations, least-privilege database credentials, encrypted backups and restore drills, centralized monitoring/alerting, formal secret scanning and incident response, router mutual authentication and signed commands, and payment webhook signature/idempotency checks. Refresh-token rotation and revocation are implemented in the API but still require production-grade concurrency testing and operational monitoring. Production deployment must set `APP_ENV=production`, a unique random `JWT_SECRET_KEY`, and exact `ALLOWED_HOSTS`; terminate HTTPS correctly at the trusted proxy and configure proxy headers safely.
 
+## Unified router and network nodes
+
+The target design supports one portal for MikroTik RouterOS, verified OpenWrt devices, and downstream nodes through vendor-specific adapters, authenticated enrollment, heartbeat and topology services. See [docs/unified-router-node-management.md](docs/unified-router-node-management.md). This is architecture documentation only: live router connectivity, node linking, telemetry and configuration are not implemented yet. OpenWrt compatibility is device- and hardware-revision-specific, not universal.
+
 ## Router and firmware safety
 
 A router must not be offered a firmware image until its exact model, hardware revision, flash layout, and OpenWrt target are verified. Similar model names do not prove compatibility. The catalog currently stores candidate profiles as unsupported by default; adding a record does not mean a firmware image exists or is safe to flash.
