@@ -12,7 +12,9 @@
 2. Buy or choose a domain and point its A/AAAA records to the VPS. Set DOMAIN to that exact hostname.
 3. Copy `.env.example` to `.env`; replace every example value with independent cryptographically random secrets. Do not commit or send secrets in chat.
 4. Run `docker compose up -d --build`, then verify `https://YOUR_DOMAIN/health` returns status ok and exercise registration, approval, login, and logout.
-5. Configure encrypted off-server PostgreSQL backups and test restoration before accepting real customer data.
+5. Create the first platform admin through a one-time CLI run inside the API container after migrations have completed: set `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` in the protected environment, then run `docker compose exec api python -m app.create_admin`. Use a unique password and remove those bootstrap variables immediately afterward. The helper refuses to create another admin if one already exists.
+6. Configure encrypted off-server PostgreSQL backups and test restoration before accepting real customer data.
+
 
 ## Important limitations
 - This compose stack is a deployment foundation, not proof of a live deployment. It requires a real VPS, DNS, and secret values.
