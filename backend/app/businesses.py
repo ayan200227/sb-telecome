@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -24,6 +24,25 @@ class BusinessRegistration(BaseModel):
     contact_phone: str = Field(min_length=8, max_length=32)
     email: EmailStr
     password: str = Field(min_length=12, max_length=128)
+
+    @field_validator("business_name")
+    @classmethod
+    def validate_business_name(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if len(value) < 2:
+            raise ValueError("Business name must contain at least 2 non-space characters")
+        return value
+
+    @field_validator("contact_phone")
+    @classmethod
+    def validate_contact_phone(cls, value: str) -> str:
+        value = value.strip()
+        if not re.fullmatch(r"[+0-9() .-]+", value):
+            raise ValueError("Phone may contain only digits, +, spaces, parentheses, dots, and hyphens")
+        digits = re.sub(r"\\D", "", value)
+        if not 8 <= len(digits) <= 15:
+            raise ValueError("Phone number must contain 8 to 15 digits")
+        return value
 
 
 class BusinessStatusUpdate(BaseModel):
