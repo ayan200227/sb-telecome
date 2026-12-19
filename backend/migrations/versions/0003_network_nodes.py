@@ -26,6 +26,7 @@ def upgrade():
             sa.Column("firmware_version", sa.String(length=120), nullable=True),
             sa.Column("management_protocol", sa.String(length=32), nullable=False),
             sa.Column("enrollment_token_hash", sa.String(length=64), nullable=True),
+            sa.Column("enrollment_expires_at", sa.DateTime(timezone=True), nullable=True),
             sa.Column("node_token_hash", sa.String(length=64), nullable=True),
             sa.Column("status", sa.String(length=16), nullable=False, server_default="pending"),
             sa.Column("last_seen_at", sa.DateTime(timezone=True), nullable=True),
