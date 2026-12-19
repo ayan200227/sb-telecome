@@ -8,11 +8,11 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jwt.exceptions import InvalidTokenError
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models import User
 from app.schemas import TokenResponse, UserResponse
-from app.security import create_access_token, verify_password
-from app.config import settings
+from app.security import JWT_AUDIENCE, JWT_ISSUER, create_access_token, verify_password
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
@@ -32,9 +32,13 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Annotated[S
 def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: Annotated[Session, Depends(get_db)]) -> User:
     credentials_error = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired access token", headers={"WWW-Authenticate": "Bearer"})
     try:
-        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
-        user_id = int(payload.get("sub", ""))
-    except (InvalidTokenError, TypeError, ValueError):
+        payload = jwt.decode(
+            token, settings.jwt_secret_key, algorithms=["HS256"],
+            issuer=JWT_ISSUER, audience=JWT_AUDIENCE,
+            options={"require": ["exp", "iat", "nbf", "sub", "iss", "aud"]},
+        )
+        user_id = int(payload["sub"])
+    except (InvalidTokenError, TypeError, ValueError, KeyError):
         raise credentials_error
     user = db.get(User, user_id)
     if user is None or not user.is_active:
