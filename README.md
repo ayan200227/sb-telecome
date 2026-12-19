@@ -100,3 +100,11 @@ No real payments are enabled. Payment success must be verified server-to-server 
 ## License
 
 Not selected yet.
+
+## Business portal and deployment
+
+The `frontend/` directory contains the Bangla registration/login portal and platform-admin dashboard. It currently covers tenant registration, tenant approval/suspension, hotspot plan creation, and voucher-code issuance using the API.
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the Docker Compose production stack (PostgreSQL, Redis, FastAPI, Caddy automatic HTTPS), required environment variables, and launch checklist. Run the stack only after setting a real domain and independent secrets.
+
+**Not yet production-complete:** online payments, MikroTik/RouterOS provisioning and voucher redemption, automated database migrations, off-site backup automation, and operational monitoring still require implementation/configuration and real integration tests. The deployment guide describes these limitations.
