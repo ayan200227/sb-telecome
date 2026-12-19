@@ -1,0 +1,43 @@
+# বাংলা QR পেমেন্ট — SB TELECOME
+
+## লক্ষ্য
+
+পেমেন্ট স্ক্রিন, ইনভয়েস, নির্দেশনা ও রসিদ বাংলায় থাকবে। গ্রাহক QR স্ক্যান করে পেমেন্ট পেজ/ইনভয়েস খুলতে পারবেন। বাংলাদেশের payment methods এক extensible gateway layer-এ থাকবে:
+
+- bKash, Nagad, Rocket, upay এবং অন্যান্য MFS
+- Bangla QR / merchant QR (provider/acquirer-সমর্থিত)
+- ব্যাংক ইন্টারনেট ব্যাংকিং, কার্ড (Visa/Mastercard/Amex)
+- payment link ও manual transfer reference (শুধু pending verification)
+
+## নিরাপত্তা ও payment lifecycle
+
+1. Backend server amount (BDT/paisa), invoice reference, tenant, customer এবং expiry নির্ধারণ করবে।
+2. QR-এ কেবল server-generated HTTPS checkout URL বা provider-issued QR payload থাকবে; কখনও password, PIN, OTP, API secret বা card data নয়।
+3. গ্রাহক provider checkout/QR-এ পেমেন্ট করবেন।
+4. Backend provider-এর official signed callback/webhook যাচাই করবে; callback-এর signature, merchant, invoice, amount, currency এবং status মিলিয়ে নেবে।
+5. Provider transaction ID-তে unique idempotency constraint থাকবে; একই callback বারবার এলে duplicate recharge/voucher তৈরি হবে না।
+6. যাচাই না হওয়া payment pending থাকবে। Screenshot, browser redirect, SMS text বা user-entered transaction ID-কে paid ধরা যাবে না।
+7. Verified paid status-এর পরেই plan/voucher activation হবে। Failed/expired/refunded states ও audit log রাখা হবে।
+
+## QR modes
+
+- **Dynamic checkout QR (প্রস্তাবিত):** প্রতিটি invoice-এর জন্য backend/provider তৈরি QR; amount ও invoice নির্দিষ্ট।
+- **Merchant static QR:** provider/acquirer-এর অনুমোদিত merchant QR; payment reference ও amount match করে server-side confirmation লাগবে।
+- **Manual transfer:** বাংলা নির্দেশনা ও transaction reference form; যাচাই না হওয়া পর্যন্ত pending।
+
+## বাস্তব পেমেন্ট চালু করার শর্ত
+
+Provider-wise official merchant account/API access, webhook signing details, sandbox credentials এবং provider acceptance tests প্রয়োজন। এগুলো ছাড়া QR/checkout UI বা test mode তৈরি করা যায়, কিন্তু live payment নেওয়া বা auto-activate দাবি করা যাবে না।
+
+## Bangla UI labels
+
+- পেমেন্ট করুন
+- QR কোড স্ক্যান করুন
+- পেমেন্টের পর ফিরে আসুন
+- ইনভয়েস নম্বর
+- পেমেন্টের পরিমাণ (৳)
+- যাচাই হচ্ছে
+- পেমেন্ট সফল
+- পেমেন্ট ব্যর্থ / মেয়াদ শেষ
+- লেনদেনের রসিদ
+- Transaction ID
