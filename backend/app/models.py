@@ -135,6 +135,7 @@ class NetworkNode(Base):
     firmware_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
     management_protocol: Mapped[str] = mapped_column(String(32), nullable=False)
     enrollment_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    enrollment_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     node_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False, index=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
