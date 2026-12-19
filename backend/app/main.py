@@ -16,6 +16,7 @@ from app.routers import router as router_catalog
 from app.hotspot import router as hotspot_router
 from app.businesses import router as businesses_router
 from app.payments import router as payments_router
+from app.network_nodes import router as network_nodes_router
 
 
 @asynccontextmanager
@@ -91,6 +92,7 @@ app.include_router(router_catalog)
 app.include_router(hotspot_router)
 app.include_router(businesses_router)
 app.include_router(payments_router)
+app.include_router(network_nodes_router)
 
 
 @app.get("/health", tags=["system"])
