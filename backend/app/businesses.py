@@ -84,7 +84,7 @@ def register_business(payload: BusinessRegistration, db: Annotated[Session, Depe
     if db.scalar(select(Business).where(Business.slug == slug)):
         raise HTTPException(status_code=409, detail="This business web ID is already taken")
     user = User(email=email, password_hash=hash_password(payload.password), is_admin=False)
-    business = Business(name=payload.business_name.strip(), slug=slug, contact_phone=payload.contact_phone.strip(), status="pending")
+    business = Business(name=payload.business_name, slug=slug, contact_phone=payload.contact_phone.strip(), status="pending")
     db.add(user)
     db.add(business)
     try:
