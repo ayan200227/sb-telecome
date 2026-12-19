@@ -41,3 +41,18 @@ Provider-wise official merchant account/API access, webhook signing details, san
 - পেমেন্ট ব্যর্থ / মেয়াদ শেষ
 - লেনদেনের রসিদ
 - Transaction ID
+
+
+## Backend scaffold (development only)
+
+The API now includes:
+- Admin-only `POST /payments/intents` to create a pending BDT payment invoice.
+- Public `GET /payments/{invoice_ref}` to read minimal invoice state.
+- Provider-neutral `POST /payments/{provider}/webhook` callback endpoint with HMAC-SHA256 signature verification, amount/provider matching, unique transaction ID and idempotent paid callback replay.
+- Payment ledger model plus Alembic revision `0002_payment_intents`; the migration checks if the table already exists because the legacy `0001_initial` bootstrap uses ORM metadata.
+
+Set a unique `PAYMENT_WEBHOOK_SECRET` (minimum 32 characters) in the protected backend environment to enable the generic callback scaffold. Callback signature is lowercase hex HMAC-SHA256 over the UTF-8 canonical string:
+`invoice_ref|transaction_id|amount_paisa|status`
+with status exactly `paid`, `failed`, or `expired`. Never expose this secret in browser code or logs.
+
+**Not yet live-ready:** this generic HMAC scheme is a development/test adapter, not the official signature or transaction-verification procedure for bKash, Nagad, Rocket, upay, Bangla QR acquirers, banks, or card processors. Implement and test a separate official provider adapter for each merchant API. No QR payment screen or router recharge should treat a generic callback as provider proof until the real adapter verifies provider-side transaction status and amount.
