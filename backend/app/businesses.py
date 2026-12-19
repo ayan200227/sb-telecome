@@ -1,6 +1,7 @@
 """Tenant registration and platform-admin business approval APIs."""
 
 import re
+from uuid import uuid4
 from datetime import datetime
 from typing import Annotated
 
@@ -43,7 +44,8 @@ class BusinessResponse(BaseModel):
 def _slugify(name: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     if not slug:
-        raise HTTPException(status_code=422, detail="Business name must contain English letters or numbers for its unique web ID")
+        # Accept Bangla and other non-Latin names with a unique URL-safe identifier.
+        return f"business-{uuid4().hex[:12]}"
     return slug[:70].rstrip("-")
 
 
