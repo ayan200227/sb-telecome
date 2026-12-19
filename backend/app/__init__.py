@@ -1,0 +1,1 @@
+"""SB TELECOME backend application."""
