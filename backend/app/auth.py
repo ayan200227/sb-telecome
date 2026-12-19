@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models import RefreshSession, User
+from app.models import Business, BusinessMembership, RefreshSession, User
 from app.schemas import AccessTokenResponse, RefreshRequest, TokenResponse, UserResponse
 from app.security import (
     JWT_AUDIENCE, JWT_ISSUER, REFRESH_TOKEN_DAYS, create_access_token,
@@ -22,6 +22,21 @@ from app.security import (
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
+
+
+def _has_approved_business(user: User, db: Session) -> bool:
+    """Platform admins or users with at least one approved tenant may authenticate."""
+    if user.is_admin:
+        return True
+    return db.scalar(
+        select(BusinessMembership.id)
+        .join(Business, Business.id == BusinessMembership.business_id)
+        .where(
+            BusinessMembership.user_id == user.id,
+            Business.status == "approved",
+        )
+        .limit(1)
+    ) is not None
 
 
 def _issue_session(user: User, db: Session) -> tuple[str, str]:
