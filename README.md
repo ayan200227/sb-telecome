@@ -7,7 +7,7 @@ SB TELECOME is a staged router and hotspot management platform built around Open
 This repository is an early backend foundation, not a production service. Implemented:
 
 - FastAPI application with health endpoint and interactive API docs.
-- Email/password login with Argon2 password hashing and short-lived JWT access tokens.
+- Email/password login with Argon2 password hashing, short-lived JWT access tokens, persisted refresh sessions, refresh-token rotation, and logout revocation.
 - One-time command-line creation of the first administrator; no public admin signup.
 - Admin-only router hardware catalog. Each record includes exact hardware revision, OpenWrt target, and image profile.
 - Duplicate prevention for the same vendor/model/hardware revision.
@@ -68,11 +68,11 @@ Security controls currently in the code:
 - JWT signing requires a deployment-provided secret of at least 32 characters; placeholder secrets are rejected.
 - Access tokens expire within 5–60 minutes (15 minutes by default) and require issuer, audience, expiry, issued-at, and not-before claims.
 - The signing algorithm is fixed to HS256 in code; the token cannot select its own algorithm.
-- Redis-backed shared rate limits: 5 login attempts/minute per client IP and 120 API requests/minute per client IP. Production startup requires a reachable Redis service; the limiter is shared across app instances using Redis.
+- Redis-backed shared rate limits: 5 login attempts/minute per client IP and 120 API requests/minute per client IP. Production startup requires Redis and PostgreSQL; configuration fails closed if SQLite or a missing Redis URL is selected.
 - API responses include baseline browser security headers. In production, HTTPS redirect, HSTS, trusted-host allowlisting, and disabled interactive API docs are enabled.
 - GitHub Actions runs automated API tests and a scheduled Python dependency vulnerability audit.
 
-This is a security baseline, not a claim of complete production security. Before handling real customers or money, still implement and independently test: MFA for privileged accounts, distributed login/API rate limiting, refresh-token rotation and revocation, account lockout and recovery, CSRF protection for cookie-based sessions, database migrations and least-privilege database credentials, encrypted backups and restore drills, centralized monitoring/alerting, formal secret scanning and incident response, router mutual authentication and signed commands, and payment webhook signature/idempotency checks. Production deployment must set `APP_ENV=production`, a unique random `JWT_SECRET_KEY`, and exact `ALLOWED_HOSTS`; terminate HTTPS correctly at the trusted proxy and configure proxy headers safely.
+This is a security baseline, not a claim of complete production security. Before handling real customers or money, still implement and independently test: MFA for privileged accounts, account lockout and recovery, CSRF protection if cookie-based sessions are introduced, Alembic database migrations, least-privilege database credentials, encrypted backups and restore drills, centralized monitoring/alerting, formal secret scanning and incident response, router mutual authentication and signed commands, and payment webhook signature/idempotency checks. Refresh-token rotation and revocation are implemented in the API but still require production-grade concurrency testing and operational monitoring. Production deployment must set `APP_ENV=production`, a unique random `JWT_SECRET_KEY`, and exact `ALLOWED_HOSTS`; terminate HTTPS correctly at the trusted proxy and configure proxy headers safely.
 
 ## Router and firmware safety
 
