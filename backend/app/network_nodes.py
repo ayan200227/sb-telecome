@@ -6,7 +6,7 @@ It does not yet execute router configuration commands or collect live sessions.
 import hashlib
 import json
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -85,7 +85,7 @@ def create_enrollment(
         hardware_revision=payload.hardware_revision,
         management_protocol=protocol,
         enrollment_token_hash=_digest(token),
-        enrollment_expires_at=datetime.now(timezone.utc) + __import__('datetime').timedelta(minutes=15),
+        enrollment_expires_at=datetime.now(timezone.utc) + timedelta(minutes=15),
         status="pending",
     )
     db.add(node)
