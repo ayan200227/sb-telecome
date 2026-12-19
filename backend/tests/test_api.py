@@ -359,3 +359,63 @@ def test_payment_callback_rejects_invalid_signature(client, monkeypatch):
         headers={"X-SB-Signature":"bad-signature"},
     )
     assert response.status_code == 401
+
+
+def test_network_node_one_time_enrollment_heartbeat_and_revoke(client):
+    registered = client.post("/businesses/register", json={
+        "business_name": "Node Test ISP",
+        "contact_phone": "01700000008",
+        "email": "node-owner@business.example",
+        "password": "a-long-business-password",
+    })
+    business_id = registered.json()["id"]
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    approved = client.patch(f"/businesses/{business_id}/status", json={"status": "approved"})
+    assert approved.status_code == 200
+
+    created = client.post("/network/nodes/enrollment", json={
+        "business_id": business_id,
+        "node_name": "Branch MikroTik",
+        "vendor": "mikrotik",
+        "model": "hEX",
+        "hardware_revision": "v1",
+        "management_protocol": "routeros_rest",
+    })
+    assert created.status_code == 201
+    enrollment = created.json()["enrollment_token"]
+    node_id = created.json()["node_id"]
+
+    enrolled = client.post("/network/nodes/enroll", json={
+        "enrollment_token": enrollment,
+        "firmware_version": "RouterOS 7",
+    })
+    assert enrolled.status_code == 200
+    node_token = enrolled.json()["node_token"]
+    assert client.post("/network/nodes/enroll", json={"enrollment_token": enrollment}).status_code == 401
+
+    heartbeat = client.post(
+        f"/network/nodes/{node_id}/heartbeat",
+        json={"uptime_seconds": 3600, "cpu_percent": 12.5, "memory_percent": 44, "wan_status": "online"},
+        headers={"Authorization": f"Bearer {node_token}"},
+    )
+    assert heartbeat.status_code == 200
+    assert heartbeat.json()["status"] == "online"
+    assert client.post(
+        f"/network/nodes/{node_id}/heartbeat",
+        json={"uptime_seconds": 10},
+        headers={"Authorization": "Bearer wrong-token"},
+    ).status_code == 401
+
+    listed = client.get("/network/nodes")
+    assert listed.status_code == 200
+    assert any(node["id"] == node_id and node["vendor"] == "mikrotik" for node in listed.json())
+    revoked = client.delete(f"/network/nodes/{node_id}")
+    assert revoked.status_code == 204
+    assert client.post(
+        f"/network/nodes/{node_id}/heartbeat",
+        json={"uptime_seconds": 3601},
+        headers={"Authorization": f"Bearer {node_token}"},
+    ).status_code == 401
+    app.dependency_overrides.pop(get_current_user, None)
