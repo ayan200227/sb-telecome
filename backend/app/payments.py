@@ -11,7 +11,7 @@ import string
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -88,6 +88,26 @@ def get_payment_intent(invoice_ref: str, db: Annotated[Session, Depends(get_db)]
     if not item:
         raise HTTPException(status_code=404, detail="Payment invoice not found")
     return _response(item)
+
+
+@router.get("/{invoice_ref}/qr.svg", response_class=Response)
+def invoice_qr(invoice_ref: str, request: Request, db: Annotated[Session, Depends(get_db)]):
+    """Return a QR that opens the invoice status page; it is not a provider payment QR."""
+    item = db.scalar(select(PaymentIntent).where(PaymentIntent.invoice_ref == invoice_ref))
+    if not item:
+        raise HTTPException(status_code=404, detail="Payment invoice not found")
+    import io
+    import qrcode
+    from qrcode.image.svg import SvgPathImage
+
+    target = str(request.base_url).rstrip("/") + f"/payments/{item.invoice_ref}"
+    qr = qrcode.QRCode(box_size=8, border=4)
+    qr.add_data(target)
+    qr.make(fit=True)
+    image = qr.make_image(image_factory=SvgPathImage)
+    buffer = io.BytesIO()
+    image.save(buffer)
+    return Response(content=buffer.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/{provider}/webhook", response_model=PaymentIntentResponse)
