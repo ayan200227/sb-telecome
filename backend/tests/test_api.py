@@ -220,3 +220,42 @@ def test_bangla_business_name_is_accepted(client):
     assert response.status_code == 201
     assert response.json()["name"] == "এস বি টেলিকম"
     assert response.json()["slug"].startswith("business-")
+
+
+def test_business_owner_cannot_login_until_approved_and_is_blocked_when_suspended(client):
+    registered = client.post("/businesses/register", json={
+        "business_name": "Secure Telecom",
+        "contact_phone": "01700000004",
+        "email": "secure@business.example",
+        "password": "a-long-business-password",
+    })
+    assert registered.status_code == 201
+    business_id = registered.json()["id"]
+    credentials = {"username": "secure@business.example", "password": "a-long-business-password"}
+
+    # Pending tenants must not receive access tokens.
+    assert client.post("/auth/token", data=credentials).status_code == 403
+
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    approved = client.patch(f"/businesses/{business_id}/status", json={"status": "approved"})
+    assert approved.status_code == 200
+    app.dependency_overrides.pop(get_current_user, None)
+
+    login = client.post("/auth/token", data=credentials)
+    assert login.status_code == 200
+    access = login.json()["access_token"]
+    headers = {"Authorization": f"Bearer {access}"}
+    assert client.get("/auth/me", headers=headers).status_code == 200
+
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    suspended = client.patch(f"/businesses/{business_id}/status", json={"status": "suspended"})
+    assert suspended.status_code == 200
+    app.dependency_overrides.pop(get_current_user, None)
+
+    # Existing access tokens are rejected immediately after tenant suspension.
+    assert client.get("/auth/me", headers=headers).status_code == 401
+    assert client.post("/auth/refresh", json={"refresh_token": login.json()["refresh_token"]}).status_code == 401
