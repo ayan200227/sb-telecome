@@ -1,6 +1,6 @@
-"""Environment-backed application settings with fail-closed secret validation."""
+"""Environment-backed application settings with fail-closed production validation."""
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +28,15 @@ class Settings(BaseSettings):
         if value != "HS256":
             raise ValueError("Only HS256 is permitted by this deployment configuration.")
         return value
+
+    @model_validator(mode="after")
+    def require_production_infrastructure(self):
+        if self.app_env.lower() == "production":
+            if not self.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+                raise ValueError("Production requires PostgreSQL; SQLite is not supported.")
+            if not self.redis_url:
+                raise ValueError("Production requires REDIS_URL for shared rate limiting.")
+        return self
 
 
 settings = Settings()
