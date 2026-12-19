@@ -37,3 +37,19 @@ Configure these secrets in **Repository Settings → Secrets and variables → A
 - `VPS_APP_PATH` (optional): server checkout path; defaults to `/opt/sb-telecome`.
 
 Before enabling deploys, provision Docker Compose on the VPS, clone this repository into the app path, check out `main`, create and secure the server-side `.env`, and confirm a manual deployment works. The workflow fetches and hard-resets that checkout to `origin/main`, then runs Compose config validation and rebuilds/restarts the stack. Use a dedicated SSH account with minimum required privileges and review production environment protection rules. A successful workflow is not a substitute for HTTPS, health checks, backup verification, or live acceptance tests.
+
+## Backup, restore, and basic monitoring
+
+### Encrypted daily PostgreSQL backups
+1. On the VPS, set a long, unique `BACKUP_ENCRYPTION_KEY` in the protected shell environment or root-only backup environment file. Keep a copy of this key in a secure password manager/off-server vault; without it, encrypted backups cannot be restored.
+2. Ensure `POSTGRES_PASSWORD`, `POSTGRES_DB` (default `sbtelecome`), and `POSTGRES_USER` (default `sbtelecome`) are available to the script. Run `chmod 700 scripts/backup-postgres.sh`.
+3. Run from the repository root: `BACKUP_ENCRYPTION_KEY='...' POSTGRES_PASSWORD='...' ./scripts/backup-postgres.sh`. Do not put the encryption key in shell history; use a root-only environment file or secret manager for scheduled jobs.
+4. Set a daily cron/systemd timer for this script. Backups are encrypted with OpenSSL AES-256-CBC/PBKDF2 and the script prunes local encrypted files older than 14 days by default. Configure an off-server encrypted copy separately; local VPS backups do not protect against VPS/disk loss.
+
+### Restore drill (perform only into a fresh/test database)
+Decrypt and decompress a selected backup, then import into a fresh database/container:
+`openssl enc -d -aes-256-cbc -pbkdf2 -iter 250000 -pass env:BACKUP_ENCRYPTION_KEY -in backup.sql.gz.enc | gzip -dc | docker compose exec -T db psql -U sbtelecome -d sbtelecome`.
+This command overwrites/merges database objects and is not a safe production rollback recipe. Test restoration against a disposable database first, verify records and app startup, and document the restore point before any production recovery.
+
+### Basic HTTPS monitoring
+Run `chmod 700 scripts/health-check.sh` and schedule it every 5 minutes with cron/systemd. Set `DOMAIN` and optionally a trusted HTTPS `ALERT_WEBHOOK_URL` in the protected job environment. It checks the public `/health` endpoint and returns nonzero on failure; webhook delivery is best-effort. Add provider-level CPU, disk, memory, certificate-expiry, container, and backup-success monitoring for production.
