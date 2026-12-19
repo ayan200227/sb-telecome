@@ -96,7 +96,7 @@ The branch now includes:
 - Alembic revision `0003_network_nodes` and Caddy proxy route for `/network*`.
 - API tests for enrollment, token reuse rejection, heartbeat authentication, inventory listing and revocation.
 
-This is the initial secure inventory/heartbeat slice, not a full router adapter. It does not yet establish RouterOS REST/API or OpenWrt ubus/SSH sessions, collect actual router interfaces/PPPoE/Hotspot sessions, provide an automatic offline detector, or execute configuration changes. The heartbeat must be sent by a separately deployed node agent; no such agent is shipped yet.
+This is the initial secure inventory/heartbeat slice, not a full router adapter. It does not yet establish RouterOS REST/API or OpenWrt ubus/SSH sessions, collect actual router interfaces/PPPoE/Hotspot sessions, provide an automatic offline detector, or execute configuration changes. The heartbeat must be sent by a separately deployed node agent; a starter heartbeat agent is now shipped in the repository, but it must still be deployed and enrolled before any device can connect.
 
 
 ## Adapter implementation status (2026-12-20)
@@ -130,3 +130,10 @@ OpenWrt additionally requires Python 3 and `ubus` available locally. Run the age
 ### Honest limitations
 
 The agent reports basic heartbeat telemetry only. It does not configure routers, provision PPPoE/Hotspot, discover all downstream nodes, or guarantee compatibility with every OpenWrt target. A live test still requires an enrolled node, reachable HTTPS API, and actual lab router/gateway. Do not mark a device online until its authenticated heartbeat is received.
+
+
+## Same-LAN deployment guide
+
+For a mixed MikroTik + OpenWrt LAN, see [agents/router-heartbeat/README.md](../agents/router-heartbeat/README.md). Run the MikroTik agent on a trusted Linux gateway with LAN access to RouterOS HTTPS REST. Run the current OpenWrt agent locally on OpenWrt because it invokes local ubus; remote ubus access from a generic Linux gateway is not implemented. Both agents send outbound HTTPS heartbeats. Do not expose management ports publicly.
+
+The agent uptime parser was corrected and the agent version is now 0.1.1. These repository changes do not prove a live connection: each device still needs its own administrator-created enrollment, node credential, local agent installation and successful heartbeat.
