@@ -43,3 +43,26 @@ Do not flash firmware onto a router unless its exact hardware revision and suppo
 ## License
 
 License not yet selected.
+
+
+## Backend: initial authentication foundation
+
+The `backend/` directory now contains a FastAPI starter with SQLAlchemy account storage, Argon2 password hashing, signed short-lived JWT access tokens, and authenticated account lookup.
+
+### Run locally
+
+```bash
+cd backend
+python -m venv .venv
+# Activate the virtual environment, then:
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+The API health endpoint is `GET /health`. The authentication endpoints are `POST /auth/token` (form fields: `username` = email, `password`) and `GET /auth/me` (Bearer token).
+
+### Create the first administrator
+
+Set `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` in your shell environment. Use a unique password of at least 12 characters. Then run `python -m app.create_admin` from the `backend/` directory. This is a one-time CLI operation; there is deliberately no public administrator-registration endpoint. Never commit `.env` or real secrets. Before production, set a strong random `JWT_SECRET_KEY`, configure PostgreSQL, HTTPS, backups, rate limiting, and database migrations (Alembic).
+
+**Status:** this is an initial backend foundation only. It has not yet been deployed or independently tested in a live environment. Router provisioning, OpenWrt image builds, hotspot vouchers, and payment gateway integrations are not implemented yet.
