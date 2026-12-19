@@ -58,6 +58,8 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Annotated[S
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password", headers={"WWW-Authenticate": "Bearer"})
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
+    if not _has_approved_business(user, db):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Business approval is required before login")
     session_id, refresh_token = _issue_session(user, db)
     db.commit()
     return TokenResponse(access_token=create_access_token(str(user.id), session_id), refresh_token=refresh_token)
@@ -75,6 +77,10 @@ def refresh_tokens(payload: RefreshRequest, db: Annotated[Session, Depends(get_d
         session.revoked_at = now
         db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account unavailable")
+    if not _has_approved_business(user, db):
+        session.revoked_at = now
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Business approval is required")
     # Rotate the opaque secret and revoke the previous one in the same transaction.
     session.revoked_at = now
     new_session_id, new_token = _issue_session(user, db)
@@ -111,7 +117,7 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: Annotate
     if not session or session.user_id != user_id or session.revoked_at is not None:
         raise credentials_error
     user = db.get(User, user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or not _has_approved_business(user, db):
         raise credentials_error
     return user
 
