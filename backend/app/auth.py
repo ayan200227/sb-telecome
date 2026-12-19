@@ -80,7 +80,7 @@ def refresh_tokens(payload: RefreshRequest, db: Annotated[Session, Depends(get_d
     if not _has_approved_business(user, db):
         session.revoked_at = now
         db.commit()
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Business approval is required")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Business approval is required")
     # Rotate the opaque secret and revoke the previous one in the same transaction.
     session.revoked_at = now
     new_session_id, new_token = _issue_session(user, db)
