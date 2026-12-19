@@ -259,3 +259,40 @@ def test_business_owner_cannot_login_until_approved_and_is_blocked_when_suspende
     # Existing access tokens are rejected immediately after tenant suspension.
     assert client.get("/auth/me", headers=headers).status_code == 401
     assert client.post("/auth/refresh", json={"refresh_token": login.json()["refresh_token"]}).status_code == 401
+
+def test_business_phone_validation_counts_digits_and_rejects_letters(client):
+    valid = client.post("/businesses/register", json={
+        "business_name": "Phone Validation Telecom",
+        "contact_phone": "+880 (170) 000-0005",
+        "email": "phone-validation@business.example",
+        "password": "a-long-business-password",
+    })
+    assert valid.status_code == 201
+    assert valid.json()["contact_phone"] == "+880 (170) 000-0005"
+
+    too_short = client.post("/businesses/register", json={
+        "business_name": "Short Phone Telecom",
+        "contact_phone": "1234567",
+        "email": "short-phone@business.example",
+        "password": "a-long-business-password",
+    })
+    assert too_short.status_code == 422
+
+    invalid_chars = client.post("/businesses/register", json={
+        "business_name": "Invalid Phone Telecom",
+        "contact_phone": "01700abc000",
+        "email": "invalid-phone@business.example",
+        "password": "a-long-business-password",
+    })
+    assert invalid_chars.status_code == 422
+
+
+def test_business_name_whitespace_is_normalized(client):
+    response = client.post("/businesses/register", json={
+        "business_name": "  North   Star   Telecom  ",
+        "contact_phone": "01700000006",
+        "email": "normalized-name@business.example",
+        "password": "a-long-business-password",
+    })
+    assert response.status_code == 201
+    assert response.json()["name"] == "North Star Telecom"
