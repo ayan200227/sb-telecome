@@ -110,3 +110,48 @@ def test_logout_revokes_current_session(client):
     logout = client.post("/auth/logout", headers=headers)
     assert logout.status_code == 204
     assert client.get("/auth/me", headers=headers).status_code == 401
+
+
+def test_hotspot_plan_and_voucher_admin_workflow(client):
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    plan = client.post("/hotspot/plans", json={
+        "name": "Daily 5 Mbps",
+        "price_paisa": 10000,
+        "duration_minutes": 1440,
+        "download_kbps": 5120,
+        "upload_kbps": 1024,
+        "data_limit_mb": 2048,
+        "device_limit": 1,
+    })
+    assert plan.status_code == 201
+    plan_id = plan.json()["id"]
+
+    duplicate = client.post("/hotspot/plans", json={
+        "name": "Daily 5 Mbps",
+        "price_paisa": 10000,
+        "duration_minutes": 1440,
+    })
+    assert duplicate.status_code == 409
+
+    issued = client.post("/hotspot/vouchers", json={"plan_id": plan_id, "quantity": 3})
+    assert issued.status_code == 201
+    codes = [item["code"] for item in issued.json()]
+    assert len(codes) == 3
+    assert len(set(codes)) == 3
+    assert all(code.startswith("SB-") for code in codes)
+
+    listed = client.get(f"/hotspot/vouchers?plan_id={plan_id}")
+    assert listed.status_code == 200
+    assert len(listed.json()) == 3
+    app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_hotspot_management_requires_admin(client):
+    assert client.get("/hotspot/plans").status_code == 401
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=2, email="staff@example.com", password_hash="not-used", is_admin=False
+    )
+    assert client.get("/hotspot/plans").status_code == 403
+    app.dependency_overrides.pop(get_current_user, None)
