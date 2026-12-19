@@ -12,6 +12,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      APP_ENV: test
+      JWT_SECRET_KEY: ci-only-secret-do-not-use-outside-tests-123456789
     defaults:
       run:
         working-directory: backend
