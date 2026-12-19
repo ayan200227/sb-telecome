@@ -97,3 +97,13 @@ The branch now includes:
 - API tests for enrollment, token reuse rejection, heartbeat authentication, inventory listing and revocation.
 
 This is the initial secure inventory/heartbeat slice, not a full router adapter. It does not yet establish RouterOS REST/API or OpenWrt ubus/SSH sessions, collect actual router interfaces/PPPoE/Hotspot sessions, provide an automatic offline detector, or execute configuration changes. The heartbeat must be sent by a separately deployed node agent; no such agent is shipped yet.
+
+
+## Adapter implementation status (2026-12-20)
+
+A vendor-neutral Python adapter contract and capability catalog have been added:
+- `backend/app/router_adapters.py` defines a common read-only contract for identity, health, interfaces and sessions.
+- `MikroTikRouterOSAdapter` and `OpenWrtAdapter` delegate to an injected private transport; neither accepts credentials or hostnames from browser requests.
+- Admin endpoint `GET /network/nodes/adapters/catalog` describes supported protocol families and explicitly reports `write_enabled: false` and `adapter_contract_only`.
+- No live RouterOS REST/API client, OpenWrt ubus/SSH client, background polling worker or node agent is included yet. The adapter catalog is not proof of a live device connection.
+- Next engineering gate: implement an outbound mTLS agent/private VPN transport, then add vendor-specific read-only clients with mocked tests and lab-device acceptance tests. Keep configuration writes disabled until the read path, audit trail and rollback are validated.
