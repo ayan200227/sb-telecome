@@ -17,7 +17,7 @@ This repository is an early backend foundation, not a production service. Implem
 
 Not implemented yet: actual OpenWrt image compilation, device flashing, router connectivity/management, customer accounts, voucher redemption and live hotspot sessions, payment gateway processing, production hosting, and a finished web admin interface.
 
-## Repository layout
+## Multi-business registration foundation\n\n- Public business registration creates an owner login and a tenant in `pending` state.\n- Platform administrators can list tenants (`GET /businesses`) and approve or suspend them (`PATCH /businesses/{id}/status`).\n- Signed-in users can see only their own tenant memberships (`GET /businesses/me`).\n- Tenant membership records are separate from platform administrator privileges. Approval is manual; registration does not grant operator privileges or start internet service.\n\nThis is the first tenant-management milestone only. Tenant-scoped customer, router, plan, voucher, billing, and reporting data still need to be implemented before onboarding real operators. Existing databases need a managed schema migration before deploying these new tables; `create_all` does not migrate existing tables.\n\n## Repository layout
 
 ```text
 backend/
