@@ -45,3 +45,34 @@ class RouterModel(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     supported: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class HotspotPlan(Base):
+    """A purchasable hotspot access plan; prices are stored in paisa."""
+
+    __tablename__ = "hotspot_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    price_paisa: Mapped[int] = mapped_column(Integer, nullable=False)
+    duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    download_kbps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    upload_kbps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    data_limit_mb: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    device_limit: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class HotspotVoucher(Base):
+    """Single-use voucher tied to a plan; redemption is not yet connected to a router."""
+
+    __tablename__ = "hotspot_vouchers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False, index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("hotspot_plans.id"), nullable=False, index=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    redeemed_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
