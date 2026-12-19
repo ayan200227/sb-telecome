@@ -1,4 +1,4 @@
-"""API smoke and router-catalog authorization tests."""
+"""API smoke, authorization, and token-lifecycle tests."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,6 +10,7 @@ from app.auth import get_current_user
 from app.database import Base, get_db
 from app.main import app
 from app.models import User
+from app.security import hash_password
 
 
 @pytest.fixture()
@@ -27,6 +28,9 @@ def client():
             yield session
 
     app.dependency_overrides[get_db] = override_get_db
+    with TestingSession() as session:
+        session.add(User(email="admin@example.test", password_hash=hash_password("a-long-test-password"), is_admin=True))
+        session.commit()
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
@@ -58,6 +62,7 @@ def test_non_admin_cannot_read_router_catalog(client):
     )
     response = client.get("/router-models")
     assert response.status_code == 403
+    app.dependency_overrides.pop(get_current_user, None)
 
 
 def test_admin_can_register_exact_hardware_revision(client):
@@ -81,3 +86,27 @@ def test_admin_can_register_exact_hardware_revision(client):
     listed = client.get("/router-models")
     assert listed.status_code == 200
     assert len(listed.json()) == 1
+    app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_refresh_token_rotates_and_old_token_is_rejected(client):
+    login = client.post("/auth/token", data={"username": "admin@example.test", "password": "a-long-test-password"})
+    assert login.status_code == 200
+    original = login.json()
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {original['access_token']}"}).status_code == 200
+
+    rotated = client.post("/auth/refresh", json={"refresh_token": original["refresh_token"]})
+    assert rotated.status_code == 200
+    assert rotated.json()["refresh_token"] != original["refresh_token"]
+    assert client.post("/auth/refresh", json={"refresh_token": original["refresh_token"]}).status_code == 401
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {original['access_token']}"}).status_code == 401
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {rotated.json()['access_token']}"}).status_code == 200
+
+
+def test_logout_revokes_current_session(client):
+    login = client.post("/auth/token", data={"username": "admin@example.test", "password": "a-long-test-password"})
+    access = login.json()["access_token"]
+    headers = {"Authorization": f"Bearer {access}"}
+    logout = client.post("/auth/logout", headers=headers)
+    assert logout.status_code == 204
+    assert client.get("/auth/me", headers=headers).status_code == 401
