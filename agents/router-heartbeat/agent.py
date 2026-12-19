@@ -7,6 +7,7 @@ Secrets are environment variables only. HTTPS certificate verification stays ena
 import base64
 import json
 import os
+import re
 import ssl
 import subprocess
 import time
@@ -53,7 +54,7 @@ def openwrt_metrics() -> dict[str, Any]:
     wan = next((i for i in interfaces if i.get("interface") == "wan"), None)
     wan_status = "unknown" if wan is None else ("online" if wan.get("up") else "offline")
     return {"uptime_seconds": uptime, "memory_percent": memory_percent,
-            "wan_status": wan_status, "agent_version": "0.1.0"}
+            "wan_status": wan_status, "agent_version": "0.1.1"}
 
 
 def mikrotik_metrics() -> dict[str, Any]:
@@ -67,11 +68,8 @@ def mikrotik_metrics() -> dict[str, Any]:
     resource = request_json(f"{base}/system/resource", headers=headers)
     interfaces = request_json(f"{base}/interface", headers=headers)
     uptime_text = str(resource.get("uptime", "0s"))
-    # RouterOS uptime is a duration such as 1w2d3h4m5s.
-    import re
     units = {"w": 604800, "d": 86400, "h": 3600, "m": 60, "s": 1}
-    uptime = sum(int(n) * units[u] for n, u in re.findall(r"(\\d+)([wdhms])", uptime_text))
-    running = [i for i in interfaces if i.get("running") is True]
+    uptime = sum(int(n) * units[u] for n, u in re.findall(r"(\d+)([wdhms])", uptime_text))
     wan_name = os.getenv("MIKROTIK_WAN_INTERFACE", "ether1")
     wan = next((i for i in interfaces if i.get("name") == wan_name), None)
     return {
@@ -80,7 +78,7 @@ def mikrotik_metrics() -> dict[str, Any]:
         "memory_percent": round((1 - int(resource.get("free-memory", 0)) /
                                  max(1, int(resource.get("total-memory", 1)))) * 100, 1),
         "wan_status": "unknown" if wan is None else ("online" if wan.get("running") else "offline"),
-        "agent_version": "0.1.0",
+        "agent_version": "0.1.1",
     }
 
 
@@ -101,7 +99,6 @@ def main() -> None:
                               "wan_status": metrics["wan_status"]}), flush=True)
         except (OSError, ValueError, KeyError, urllib.error.URLError,
                 subprocess.SubprocessError, json.JSONDecodeError) as exc:
-            # Never print environment variables, headers, or exception request objects.
             print(json.dumps({"node_id": NODE_ID, "result": "error",
                               "error_type": type(exc).__name__}), flush=True)
         time.sleep(INTERVAL)
