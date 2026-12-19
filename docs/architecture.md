@@ -34,3 +34,8 @@ The first service is a FastAPI application. It currently exposes only a health e
 ## Payment integrity
 
 A payment must never be marked successful merely because a browser says so. The backend must verify provider signatures/status server-to-server, use idempotency to prevent duplicate credits, and retain an audit record. Until those integrations exist, no real payment should be accepted.
+
+
+## Unified MikroTik and OpenWrt network management
+
+See [docs/unified-router-node-management.md](unified-router-node-management.md) for the multi-vendor router adapters, authenticated node enrollment, topology/heartbeat model, monitoring, safe configuration workflow, compatibility matrix and staged rollout plan. This is the target architecture; live router connectivity and node management are not implemented yet.
