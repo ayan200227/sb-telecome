@@ -93,9 +93,9 @@ A router must not be offered a firmware image until its exact model, hardware re
 
 Authenticated administrators can manage plans at `GET/POST /hotspot/plans`, issue up to 100 voucher codes per request at `POST /hotspot/vouchers`, and list issued codes at `GET /hotspot/vouchers`. Voucher codes are generated server-side and linked to an active plan. Voucher redemption, router enforcement, customer identity, and live session tracking are not implemented yet.
 
-## Payments
+## Payments and Bangla QR
 
-No real payments are enabled. Payment success must be verified server-to-server using official provider integration and signed webhooks; a browser redirect or client-side status is not proof of payment.
+No real payments are enabled yet. The planned Bangladesh payment layer covers bKash, Nagad, Rocket, upay, other MFS, provider/acquirer-supported Bangla QR, cards, internet banking, and payment links. The Bangla QR checkout/invoice lifecycle and secure provider verification requirements are documented in [docs/bangla-qr-payments.md](docs/bangla-qr-payments.md). Payment success must be verified server-to-server using official provider integration and signed webhooks; a browser redirect, screenshot, SMS, or client-entered transaction ID is not proof of payment. Live payment and automatic plan/voucher activation remain unimplemented until provider merchant credentials, sandbox tests, callback validation, and idempotent payment records are added.
 
 ## License
 
