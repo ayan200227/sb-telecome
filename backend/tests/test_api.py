@@ -307,6 +307,10 @@ def test_payment_intent_requires_admin_and_signed_callback_is_idempotent(client,
     assert created.status_code == 201
     invoice = created.json()["invoice_ref"]
     assert created.json()["status"] == "pending"
+    qr = client.get(f"/payments/{invoice}/qr.svg")
+    assert qr.status_code == 200
+    assert "image/svg+xml" in qr.headers["content-type"]
+    assert b"<svg" in qr.content
     app.dependency_overrides.pop(get_current_user, None)
 
     monkeypatch.setenv("PAYMENT_WEBHOOK_SECRET", "test-webhook-secret-12345678901234567890")
