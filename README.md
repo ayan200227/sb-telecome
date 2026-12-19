@@ -101,7 +101,7 @@ No real payments are enabled yet. The planned Bangladesh payment layer covers bK
 
 Not selected yet.
 
-## Business portal and deployment
+See [docs/portal-reference-and-roadmap.md](docs/portal-reference-and-roadmap.md) for the public ISP portal reference study, planned customer/reseller/NOC experiences, current implementation gaps, and safe delivery order. The reference is based on public information only; no private Swapno Network demo portal was verified or copied.\n\n## Business portal and deployment
 
 The `frontend/` directory contains the Bangla registration/login portal and platform-admin dashboard. It currently covers tenant registration, tenant approval/suspension, hotspot plan creation, and voucher-code issuance using the API.
 
