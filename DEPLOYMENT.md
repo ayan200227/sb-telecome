@@ -53,3 +53,6 @@ This command overwrites/merges database objects and is not a safe production rol
 
 ### Basic HTTPS monitoring
 Run `chmod 700 scripts/health-check.sh` and schedule it every 5 minutes with cron/systemd. Set `DOMAIN` and optionally a trusted HTTPS `ALERT_WEBHOOK_URL` in the protected job environment. It checks the public `/health` endpoint and returns nonzero on failure; webhook delivery is best-effort. Add provider-level CPU, disk, memory, certificate-expiry, container, and backup-success monitoring for production.
+
+### Post-deploy smoke test
+After DNS and HTTPS are live, run `chmod 700 scripts/smoke-production.sh` and `HEALTH_URL=https://YOUR_DOMAIN/health ./scripts/smoke-production.sh`. It verifies the health JSON and key HTTPS security headers. This is a minimal smoke check, not a full security audit or functional acceptance suite.
