@@ -39,7 +39,7 @@ class BusinessRegistration(BaseModel):
         value = value.strip()
         if not re.fullmatch(r"[+0-9() .-]+", value):
             raise ValueError("Phone may contain only digits, +, spaces, parentheses, dots, and hyphens")
-        digits = re.sub(r"\\D", "", value)
+        digits = re.sub(r"\D", "", value)
         if not 8 <= len(digits) <= 15:
             raise ValueError("Phone number must contain 8 to 15 digits")
         return value
