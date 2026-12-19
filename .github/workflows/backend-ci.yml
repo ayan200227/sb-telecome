@@ -62,3 +62,14 @@ jobs:
         run: docker compose config --quiet
       - name: Build production API and portal images
         run: docker compose build api web
+
+  ops-script-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ShellCheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Lint VPS backup and monitoring scripts
+        run: shellcheck scripts/backup-postgres.sh scripts/health-check.sh
+      - name: Verify operational scripts are executable
+        run: test -x scripts/backup-postgres.sh && test -x scripts/health-check.sh
