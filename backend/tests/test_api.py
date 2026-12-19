@@ -155,3 +155,56 @@ def test_hotspot_management_requires_admin(client):
     )
     assert client.get("/hotspot/plans").status_code == 403
     app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_business_registration_creates_pending_tenant_and_owner(client):
+    response = client.post("/businesses/register", json={
+        "business_name": "North Star Telecom",
+        "contact_phone": "01700000000",
+        "email": "owner@northstar.example",
+        "password": "a-long-business-password",
+    })
+    assert response.status_code == 201
+    assert response.json()["status"] == "pending"
+    assert response.json()["slug"] == "north-star-telecom"
+
+    duplicate = client.post("/businesses/register", json={
+        "business_name": "Another Business",
+        "contact_phone": "01700000001",
+        "email": "owner@northstar.example",
+        "password": "another-long-password",
+    })
+    assert duplicate.status_code == 409
+
+
+def test_only_platform_admin_can_approve_business_and_owner_sees_own_tenant(client):
+    registered = client.post("/businesses/register", json={
+        "business_name": "River Telecom",
+        "contact_phone": "01700000002",
+        "email": "river@business.example",
+        "password": "a-long-business-password",
+    })
+    business_id = registered.json()["id"]
+
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    listed = client.get("/businesses?business_status=pending")
+    assert listed.status_code == 200
+    assert any(item["id"] == business_id for item in listed.json())
+
+    approved = client.patch(f"/businesses/{business_id}/status", json={"status": "approved"})
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "approved"
+    app.dependency_overrides.pop(get_current_user, None)
+
+    # A normal authenticated owner can see their own membership, but cannot approve tenants.
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=2, email="river@business.example", password_hash="not-used", is_admin=False
+    )
+    mine = client.get("/businesses/me")
+    assert mine.status_code == 200
+    assert [item["id"] for item in mine.json()] == [business_id]
+    denied = client.patch(f"/businesses/{business_id}/status", json={"status": "suspended"})
+    assert denied.status_code == 403
+    app.dependency_overrides.pop(get_current_user, None)
