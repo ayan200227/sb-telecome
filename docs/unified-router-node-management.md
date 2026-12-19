@@ -107,3 +107,26 @@ A vendor-neutral Python adapter contract and capability catalog have been added:
 - Admin endpoint `GET /network/nodes/adapters/catalog` describes supported protocol families and explicitly reports `write_enabled: false` and `adapter_contract_only`.
 - No live RouterOS REST/API client, OpenWrt ubus/SSH client, background polling worker or node agent is included yet. The adapter catalog is not proof of a live device connection.
 - Next engineering gate: implement an outbound mTLS agent/private VPN transport, then add vendor-specific read-only clients with mocked tests and lab-device acceptance tests. Keep configuration writes disabled until the read path, audit trail and rollback are validated.
+
+
+## Outbound heartbeat agent (initial implementation)
+
+A starter agent is now in `agents/router-heartbeat/agent.py`:
+- OpenWrt mode reads local system uptime/memory and WAN state through fixed `ubus` calls.
+- MikroTik mode reads RouterOS v7 REST system resource and interface state, using a dedicated read-only account.
+- Both send a bearer-authenticated heartbeat to `/network/nodes/{id}/heartbeat`.
+- Central API URL and MikroTik REST URL must use HTTPS. TLS certificate verification is enabled by default.
+- Credentials are read only from environment variables and must never be committed to source control.
+- Agent runs as a polling process; minimum interval is 30 seconds.
+
+### Agent environment
+
+Common: `SB_API_BASE=https://your-api-host`, `SB_NODE_ID`, `SB_NODE_TOKEN`, `SB_ROUTER_VENDOR=openwrt|mikrotik`, optional `SB_POLL_INTERVAL=60`.
+
+MikroTik additionally: `MIKROTIK_REST_URL=https://router-address/rest`, `MIKROTIK_USERNAME`, `MIKROTIK_PASSWORD`, optional `MIKROTIK_WAN_INTERFACE=ether1`. Use RouterOS v7, HTTPS with a trusted certificate, a dedicated read-only policy user and a private VPN/restricted management network. Do not port-forward REST to the public internet.
+
+OpenWrt additionally requires Python 3 and `ubus` available locally. Run the agent on the router only if its hardware has sufficient resources; otherwise run it on a trusted local gateway with a restricted local management path.
+
+### Honest limitations
+
+The agent reports basic heartbeat telemetry only. It does not configure routers, provision PPPoE/Hotspot, discover all downstream nodes, or guarantee compatibility with every OpenWrt target. A live test still requires an enrolled node, reachable HTTPS API, and actual lab router/gateway. Do not mark a device online until its authenticated heartbeat is received.
