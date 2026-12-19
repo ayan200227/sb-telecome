@@ -57,6 +57,15 @@ def openwrt_metrics() -> dict[str, Any]:
             "wan_status": wan_status, "agent_version": "0.1.1"}
 
 
+def parse_routeros_uptime(value: str) -> int:
+    """Convert RouterOS duration strings (e.g. 1w2d3h4m5s) to seconds."""
+    units = {"w": 604800, "d": 86400, "h": 3600, "m": 60, "s": 1}
+    parts = re.findall(r"(\\d+)([wdhms])", value)
+    if not parts or "".join(n + u for n, u in parts) != value:
+        raise ValueError("Unsupported RouterOS uptime format")
+    return sum(int(number) * units[unit] for number, unit in parts)
+
+
 def mikrotik_metrics() -> dict[str, Any]:
     base = os.environ["MIKROTIK_REST_URL"].rstrip("/")
     if not base.startswith("https://"):
