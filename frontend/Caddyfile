@@ -1,6 +1,6 @@
 {$DOMAIN} {
   encode zstd gzip
-  @api path /auth* /businesses* /hotspot* /router-models* /health
+  @api path /auth* /businesses* /hotspot* /payments* /router-models* /health
   handle @api {
     request_body {
       max_size 2MB
