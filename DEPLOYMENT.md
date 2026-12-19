@@ -24,3 +24,16 @@
 - Hotspot plans and vouchers are currently platform-admin managed and are not fully tenant-scoped. Do not treat this as a finished multi-tenant commercial portal.
 - Configure a monitored backup schedule, alerting, firewall/SSH hardening, and a restore drill with the VPS provider.
 - Never expose PostgreSQL or Redis ports publicly. Keep `.env` out of source control.
+
+## GitHub Actions VPS auto-deploy (optional)
+
+The repository includes `.github/workflows/deploy-vps.yml`. It deploys only when `main` receives a push (or a manual workflow is started against `main`), and only after the required GitHub Actions secrets are configured. It uses SSH with strict host-key verification; it does not disable SSH host checking.
+
+Configure these secrets in **Repository Settings → Secrets and variables → Actions** (or the protected `production` environment):
+- `VPS_HOST`: VPS IP address or SSH hostname.
+- `VPS_USER`: dedicated deployment SSH user.
+- `VPS_SSH_KEY`: private SSH key for that user (never commit or paste into chat).
+- `VPS_SSH_KNOWN_HOSTS`: trusted known_hosts line(s), verified independently from the VPS provider.
+- `VPS_APP_PATH` (optional): server checkout path; defaults to `/opt/sb-telecome`.
+
+Before enabling deploys, provision Docker Compose on the VPS, clone this repository into the app path, check out `main`, create and secure the server-side `.env`, and confirm a manual deployment works. The workflow fetches and hard-resets that checkout to `origin/main`, then runs Compose config validation and rebuilds/restarts the stack. Use a dedicated SSH account with minimum required privileges and review production environment protection rules. A successful workflow is not a substitute for HTTPS, health checks, backup verification, or live acceptance tests.
