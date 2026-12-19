@@ -40,6 +40,13 @@ def test_health_endpoint(client):
     assert response.json()["status"] == "ok"
 
 
+def test_security_headers_are_present(client):
+    response = client.get("/health")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["cache-control"] == "no-store"
+
+
 def test_router_catalog_requires_authentication(client):
     response = client.get("/router-models")
     assert response.status_code == 401
