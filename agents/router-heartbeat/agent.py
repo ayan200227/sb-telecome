@@ -15,6 +15,8 @@ import urllib.request
 from typing import Any
 
 API_BASE = os.environ["SB_API_BASE"].rstrip("/")
+if not API_BASE.startswith("https://"):
+    raise SystemExit("SB_API_BASE must use HTTPS")
 NODE_ID = int(os.environ["SB_NODE_ID"])
 NODE_TOKEN = os.environ["SB_NODE_TOKEN"]
 VENDOR = os.environ["SB_ROUTER_VENDOR"].lower()
@@ -56,6 +58,8 @@ def openwrt_metrics() -> dict[str, Any]:
 
 def mikrotik_metrics() -> dict[str, Any]:
     base = os.environ["MIKROTIK_REST_URL"].rstrip("/")
+    if not base.startswith("https://"):
+        raise RuntimeError("MikroTik REST URL must use HTTPS")
     username = os.environ["MIKROTIK_USERNAME"]
     password = os.environ["MIKROTIK_PASSWORD"]
     raw = base64.b64encode(f"{username}:{password}".encode()).decode()
