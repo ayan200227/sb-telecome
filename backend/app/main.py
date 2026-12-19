@@ -13,7 +13,7 @@ from app.auth import router as auth_router
 from app.config import settings
 from app.database import Base, engine
 from app.routers import router as router_catalog
-from app.hotspot import router as hotspot_router
+from app.hotspot import router as hotspot_router\nfrom app.businesses import router as businesses_router
 
 
 @asynccontextmanager
@@ -85,7 +85,7 @@ async def security_and_rate_limit(request: Request, call_next):
 
 app.include_router(auth_router)
 app.include_router(router_catalog)
-app.include_router(hotspot_router)
+app.include_router(hotspot_router)\napp.include_router(businesses_router)
 
 
 @app.get("/health", tags=["system"])
