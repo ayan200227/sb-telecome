@@ -11,9 +11,11 @@ This repository is an early backend foundation, not a production service. Implem
 - One-time command-line creation of the first administrator; no public admin signup.
 - Admin-only router hardware catalog. Each record includes exact hardware revision, OpenWrt target, and image profile.
 - Duplicate prevention for the same vendor/model/hardware revision.
-- Basic API tests and a GitHub Actions CI workflow.
+- Admin-only hotspot plan creation/listing with prices stored in paisa, duration, speed, data, and device limits.
+- Admin-only bulk single-use voucher code issuance and listing, linked to active plans.
+- Basic API tests for authentication, router catalog, hotspot plans, and voucher issuance; GitHub Actions CI workflow.
 
-Not implemented yet: actual OpenWrt image compilation, device flashing, router connectivity/management, customer accounts, hotspot plans/vouchers/sessions, payment gateway processing, production hosting, and a finished web admin interface.
+Not implemented yet: actual OpenWrt image compilation, device flashing, router connectivity/management, customer accounts, voucher redemption and live hotspot sessions, payment gateway processing, production hosting, and a finished web admin interface.
 
 ## Repository layout
 
@@ -77,6 +79,10 @@ This is a security baseline, not a claim of complete production security. Before
 ## Router and firmware safety
 
 A router must not be offered a firmware image until its exact model, hardware revision, flash layout, and OpenWrt target are verified. Similar model names do not prove compatibility. The catalog currently stores candidate profiles as unsupported by default; adding a record does not mean a firmware image exists or is safe to flash.
+
+## Hotspot API
+
+Authenticated administrators can manage plans at `GET/POST /hotspot/plans`, issue up to 100 voucher codes per request at `POST /hotspot/vouchers`, and list issued codes at `GET /hotspot/vouchers`. Voucher codes are generated server-side and linked to an active plan. Voucher redemption, router enforcement, customer identity, and live session tracking are not implemented yet.
 
 ## Payments
 
