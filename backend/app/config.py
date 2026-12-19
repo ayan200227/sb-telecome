@@ -1,18 +1,32 @@
-"""Environment-backed application settings."""
+"""Environment-backed application settings with fail-closed secret validation."""
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str = "sqlite:///./sb_telecome.db"
-    # No built-in fallback: every environment must provide its own secret.
     jwt_secret_key: str = Field(min_length=32)
     jwt_algorithm: str = "HS256"
-    access_token_minutes: int = Field(default=30, ge=5, le=1440)
+    access_token_minutes: int = Field(default=15, ge=5, le=60)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-    
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def reject_placeholder_secrets(cls, value: str) -> str:
+        weak_values = {"change-me", "changeme", "secret", "password", "replace-this-with-a-unique-random-secret-at-least-32-chars"}
+        if value.strip().lower() in weak_values:
+            raise ValueError("JWT_SECRET_KEY must be a unique random secret, not a placeholder.")
+        return value
+
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def enforce_supported_algorithm(cls, value: str) -> str:
+        if value != "HS256":
+            raise ValueError("Only HS256 is permitted by this deployment configuration.")
+        return value
+
 
 settings = Settings()
