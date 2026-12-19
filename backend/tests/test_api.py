@@ -296,3 +296,62 @@ def test_business_name_whitespace_is_normalized(client):
     })
     assert response.status_code == 201
     assert response.json()["name"] == "North Star Telecom"
+
+
+def test_payment_intent_requires_admin_and_signed_callback_is_idempotent(client, monkeypatch):
+    assert client.post("/payments/intents", json={"provider":"bkash","amount_paisa":2500}).status_code == 401
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    created = client.post("/payments/intents", json={"provider":"bkash","amount_paisa":2500})
+    assert created.status_code == 201
+    invoice = created.json()["invoice_ref"]
+    assert created.json()["status"] == "pending"
+    app.dependency_overrides.pop(get_current_user, None)
+
+    monkeypatch.setenv("PAYMENT_WEBHOOK_SECRET", "test-webhook-secret-12345678901234567890")
+    import hashlib
+    import hmac
+    canonical = f"{invoice}|provider-tx-0001|2500|paid"
+    signature = hmac.new(
+        b"test-webhook-secret-12345678901234567890",
+        canonical.encode(),
+        hashlib.sha256,
+    ).hexdigest()
+    payload = {
+        "invoice_ref": invoice,
+        "transaction_id": "provider-tx-0001",
+        "amount_paisa": 2500,
+        "status": "paid",
+    }
+    first = client.post("/payments/bkash/webhook", json=payload, headers={"X-SB-Signature": signature})
+    assert first.status_code == 200
+    assert first.json()["status"] == "paid"
+
+    replay = client.post("/payments/bkash/webhook", json=payload, headers={"X-SB-Signature": signature})
+    assert replay.status_code == 200
+    assert replay.json()["status"] == "paid"
+
+    changed_amount = {**payload, "amount_paisa": 2501}
+    changed_canonical = f"{invoice}|provider-tx-0001|2501|paid"
+    changed_signature = hmac.new(
+        b"test-webhook-secret-12345678901234567890",
+        changed_canonical.encode(),
+        hashlib.sha256,
+    ).hexdigest()
+    mismatch = client.post(
+        "/payments/bkash/webhook",
+        json=changed_amount,
+        headers={"X-SB-Signature": changed_signature},
+    )
+    assert mismatch.status_code == 409
+
+
+def test_payment_callback_rejects_invalid_signature(client, monkeypatch):
+    monkeypatch.setenv("PAYMENT_WEBHOOK_SECRET", "test-webhook-secret-12345678901234567890")
+    response = client.post(
+        "/payments/bkash/webhook",
+        json={"invoice_ref":"SBP-ABCDEFGH123456789012","transaction_id":"tx-001","amount_paisa":100,"status":"paid"},
+        headers={"X-SB-Signature":"bad-signature"},
+    )
+    assert response.status_code == 401
