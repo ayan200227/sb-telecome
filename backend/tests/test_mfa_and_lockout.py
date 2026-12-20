@@ -11,13 +11,6 @@ def _code(secret: str, offset: int = 0) -> str:
     return totp_at(secret, current_counter() + offset)
 
 
-def _next_code(api, secret: str) -> str:
-    """A code for a time step after the last one this account used, so it is never rejected as a replay."""
-    with api.Session() as db:
-        last = db.query(User).filter(User.email == ADMIN_EMAIL).one().mfa_last_counter or 0
-    return totp_at(secret, max(current_counter(), last + 1))
-
-
 def _enrol_admin(api, admin) -> str:
     setup = api.client.post("/auth/mfa/setup", headers=admin)
     assert setup.status_code == 200, setup.text
@@ -154,14 +147,27 @@ def test_recovery_code_logs_in_once(api, admin):
     assert again.status_code == 401
 
 
-def test_regenerating_recovery_codes_invalidates_old_ones(api, admin):
-    secret = _enrol_admin(api, admin)
-    first = api.client.post("/auth/mfa/recovery-codes", json={"code": _next_code(api, secret)}, headers=admin)
+def test_regenerating_recovery_codes_invalidates_old_ones(api, admin, monkeypatch):
+    # Control the clock so each code is for the next time step. The verifier accepts only one step either side of now.
+    import app.totp as totp_module
+
+    clock = {"counter": current_counter()}
+    monkeypatch.setattr(totp_module, "current_counter", lambda now=None: clock["counter"])
+
+    setup = api.client.post("/auth/mfa/setup", headers=admin)
+    secret = setup.json()["secret"]
+    assert api.client.post("/auth/mfa/confirm", json={"code": totp_at(secret, clock["counter"])}, headers=admin).status_code == 200
+
+    clock["counter"] += 1
+    first = api.client.post("/auth/mfa/recovery-codes", json={"code": totp_at(secret, clock["counter"])}, headers=admin)
     assert first.status_code == 200, first.text
     first_codes = first.json()["recovery_codes"]
-    second = api.client.post("/auth/mfa/recovery-codes", json={"code": _next_code(api, secret)}, headers=admin)
+
+    clock["counter"] += 1
+    second = api.client.post("/auth/mfa/recovery-codes", json={"code": totp_at(secret, clock["counter"])}, headers=admin)
     assert second.status_code == 200, second.text
     second_codes = second.json()["recovery_codes"]
+
     token = _password_login(api.client).json()["mfa_token"]
     assert api.client.post("/auth/mfa/recovery", json={"mfa_token": token, "recovery_code": first_codes[0]}).status_code == 401
     token = _password_login(api.client).json()["mfa_token"]
