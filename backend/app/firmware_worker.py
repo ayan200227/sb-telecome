@@ -75,7 +75,7 @@ def _download(url: str, dest: Path) -> str:
     if not url.startswith("https://downloads.openwrt.org/"):
         raise BuildError("Only official OpenWrt downloads over HTTPS are allowed")
     digest, total = hashlib.sha256(), 0
-    with urllib.request.urlopen(url, timeout=60) as response, dest.open("wb") as out:  # noqa: S310 (https only, checked)
+    with urllib.request.urlopen(url, timeout=60) as response, dest.open("wb") as out:  # nosec B310 - scheme and host are validated just above
         while chunk := response.read(1024 * 1024):
             total += len(chunk)
             if total > MAX_DOWNLOAD_BYTES:
