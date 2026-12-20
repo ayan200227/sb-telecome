@@ -25,6 +25,14 @@ class Settings(BaseSettings):
             raise ValueError("APP_ENV must be development, test, or production.")
         return normalized
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        normalized = value.strip()
+        if normalized.startswith("postgresql://"):
+            return normalized.replace("postgresql://", "postgresql+psycopg://", 1)
+        return normalized
+
     @field_validator("jwt_secret_key")
     @classmethod
     def reject_placeholder_secrets(cls, value: str) -> str:
@@ -45,7 +53,7 @@ class Settings(BaseSettings):
         if self.app_env.lower() == "production":
             if self.jwt_secret_key.strip() == "development-only-secret-change-before-production":
                 raise ValueError("Production requires an explicitly configured JWT_SECRET_KEY.")
-            if not self.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+            if not self.database_url.startswith("postgresql+psycopg://"):
                 raise ValueError("Production requires PostgreSQL; SQLite is not supported.")
             if not self.redis_url:
                 raise ValueError("Production requires REDIS_URL for shared rate limiting.")

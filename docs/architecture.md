@@ -2,7 +2,7 @@
 
 ## Initial service boundary
 
-The first service is a FastAPI application. It currently exposes only a health endpoint. No customer, router, payment, or voucher operation is active yet.
+The first service is a FastAPI application. It exposes authentication, administrator-managed router inventory and hotspot plans, voucher issuance and single-use redemption, and a database-backed health check. Customer accounts, live router sessions, payments, and firmware operations are not active yet.
 
 ## Planned components
 
@@ -24,12 +24,16 @@ The first service is a FastAPI application. It currently exposes only a health e
 ## Delivery phases
 
 - Phase 1: API foundation and automated tests.
-- Phase 2: database, identity, and audit logging.
+- Phase 2: database migrations, identity, and audit logging.
 - Phase 3: router inventory and supported-device catalog.
 - Phase 4: isolated OpenWrt build pipeline and artifact verification.
 - Phase 5: hotspot plans, vouchers, and router integration.
 - Phase 6: payment integrations after merchant onboarding and credentials.
 - Phase 7: production hardening, monitoring, backups, and deployment.
+
+## Database lifecycle
+
+Alembic owns schema creation and upgrades. Apply `alembic upgrade head` before starting the API or creating the first administrator. Startup checks the database revision outside test mode and refuses to run with missing or outdated migrations. Never use `alembic stamp head` on an empty or partially migrated database.
 
 ## Payment integrity
 

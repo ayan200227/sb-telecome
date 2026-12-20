@@ -11,4 +11,5 @@ venv/
 htmlcov/
 dist/
 build/
+*.db
 .DS_Store

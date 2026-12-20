@@ -2,25 +2,41 @@
 
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.httpsredirect import HTTPSRedirectMiddleware
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.auth import router as auth_router
 from app.config import settings
-from app.database import Base, engine
+from app.database import engine
 from app.routers import router as router_catalog
 from app.hotspot import router as hotspot_router
 
 
+def _assert_database_migrations_current() -> None:
+    alembic_config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    expected_heads = set(ScriptDirectory.from_config(alembic_config).get_heads())
+    with engine.connect() as connection:
+        current_heads = set(MigrationContext.configure(connection).get_current_heads())
+    if not expected_heads or current_heads != expected_heads:
+        raise RuntimeError("Database migrations are missing or outdated; run `alembic upgrade head`.")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize shared infrastructure; production fails closed without Redis."""
-    Base.metadata.create_all(bind=engine)
+    """Initialize shared infrastructure; production fails closed without migrations or Redis."""
     app.state.redis = None
+    if settings.app_env.lower() != "test":
+        _assert_database_migrations_current()
     if settings.redis_url:
         redis_client = Redis.from_url(settings.redis_url, decode_responses=True)
         await redis_client.ping()
@@ -89,5 +105,10 @@ app.include_router(hotspot_router)
 
 
 @app.get("/health", tags=["system"])
-async def health_check() -> dict[str, str]:
+def health_check() -> dict[str, str]:
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError as error:
+        raise HTTPException(status_code=503, detail="Database unavailable") from error
     return {"status": "ok", "service": "sb-telecome-api", "version": "0.5.0"}

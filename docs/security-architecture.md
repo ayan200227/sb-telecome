@@ -11,6 +11,7 @@ Use defense in depth: prevent unauthorized access, limit blast radius, detect su
 - Opaque refresh tokens stored only as SHA-256 hashes; refresh rotation and logout revocation.
 - Redis-backed per-IP request limits (5 login attempts/minute and 120 API requests/minute).
 - Production configuration rejects SQLite and requires PostgreSQL and Redis.
+- Alembic migrations are required before application startup; production startup fails closed if the database is not at the current revision.
 - HTTPS redirect, HSTS, trusted-host allowlist, no interactive API docs in production.
 - Security response headers.
 - CI API tests, dependency audit, Bandit static scan, Gitleaks secret scan, and CodeQL analysis.
@@ -19,14 +20,13 @@ Use defense in depth: prevent unauthorized access, limit blast radius, detect su
 
 1. Enforce MFA for every administrator and support staff account; require phishing-resistant WebAuthn/passkeys where practical.
 2. Add account recovery with verified identity, secure one-time codes, and administrator recovery controls.
-3. Use Alembic migrations; remove automatic schema creation from production startup.
-4. Use a private network for PostgreSQL and Redis; TLS in transit, encryption at rest, least-privilege roles, automated encrypted backups, and tested restores.
-5. Put the API behind a managed WAF/DDoS-protected reverse proxy; configure trusted proxy IPs correctly. Never trust arbitrary client-supplied forwarding headers.
-6. Apply rate limits by IP, account, device, and endpoint; add credential-stuffing detection, temporary lockout, and alerting.
-7. Add append-only security audit events for logins, MFA changes, admin actions, router commands, payment events, and credential rotation. Never log passwords, tokens, or payment secrets.
-8. Require per-device cryptographic identity, mutual TLS or equivalent authenticated channels, signed commands, replay protection, and revocation for routers.
-9. Verify payment webhooks cryptographically, enforce idempotency, reconcile with provider APIs, and never trust browser redirects as proof of payment.
-10. Add a documented incident response plan, secret rotation, restore drills, external penetration test, dependency/SBOM review, and privacy/data-retention controls.
+3. Use a private network for PostgreSQL and Redis; TLS in transit, encryption at rest, least-privilege roles, automated encrypted backups, and tested restores.
+4. Put the API behind a managed WAF/DDoS-protected reverse proxy; configure trusted proxy IPs correctly. Never trust arbitrary client-supplied forwarding headers.
+5. Apply rate limits by IP, account, device, and endpoint; add credential-stuffing detection, temporary lockout, and alerting.
+6. Add append-only security audit events for logins, MFA changes, admin actions, router commands, payment events, and credential rotation. Never log passwords, tokens, or payment secrets.
+7. Require per-device cryptographic identity, mutual TLS or equivalent authenticated channels, signed commands, replay protection, and revocation for routers.
+8. Verify payment webhooks cryptographically, enforce idempotency, reconcile with provider APIs, and never trust browser redirects as proof of payment.
+9. Add a documented incident response plan, secret rotation, restore drills, external penetration test, dependency/SBOM review, and privacy/data-retention controls.
 
 ## Operational protections for GitHub and deployment
 
