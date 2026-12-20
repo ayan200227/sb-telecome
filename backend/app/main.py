@@ -45,7 +45,9 @@ def _sweep_once() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize shared infrastructure; production fails closed without Redis."""
-    Base.metadata.create_all(bind=engine)
+    # Production schema changes go through Alembic migrations; the app never creates tables there.
+    if settings.app_env.lower() != "production":
+        Base.metadata.create_all(bind=engine)
     app.state.redis = None
     if settings.redis_url:
         redis_client = Redis.from_url(settings.redis_url, decode_responses=True)
@@ -68,7 +70,7 @@ async def lifespan(app: FastAPI):
 production = settings.app_env.lower() == "production"
 app = FastAPI(
     title="SB TELECOME API",
-    version="0.6.0",
+    version="0.7.0",
     description="Router and hotspot management platform backend.",
     lifespan=lifespan,
     docs_url=None if production else "/docs",
@@ -109,7 +111,7 @@ async def security_and_rate_limit(request: Request, call_next):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Cache-Control"] = "no-store"
-    if request.url.path.startswith("/admin"):
+    if request.url.path.startswith(("/admin", "/portal")):
         response.headers["Content-Security-Policy"] = (
             "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
             "img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -130,8 +132,36 @@ app.include_router(payments_router)
 app.include_router(firmware_router)
 app.include_router(audit_router)
 app.mount("/admin", StaticFiles(directory=Path(__file__).parent / "static" / "admin", html=True), name="admin-ui")
+app.mount("/portal", StaticFiles(directory=Path(__file__).parent / "static" / "portal", html=True), name="customer-portal")
 
 
 @app.get("/health", tags=["system"])
 async def health_check() -> dict[str, str]:
-    return {"status": "ok", "service": "sb-telecome-api", "version": "0.6.0"}
+    return {"status": "ok", "service": "sb-telecome-api", "version": "0.7.0"}
+
+
+@app.get("/health/ready", tags=["system"])
+async def readiness_check(request: Request):
+    """Readiness for load balancers and monitoring: checks the database and, when configured, Redis."""
+    checks: dict[str, str] = {}
+    try:
+        await asyncio.to_thread(_ping_database)
+        checks["database"] = "ok"
+    except Exception:
+        checks["database"] = "error"
+    redis_client = getattr(request.app.state, "redis", None)
+    if redis_client is not None:
+        try:
+            await redis_client.ping()
+            checks["redis"] = "ok"
+        except Exception:
+            checks["redis"] = "error"
+    ready = all(value == "ok" for value in checks.values())
+    return JSONResponse(status_code=200 if ready else 503, content={"status": "ready" if ready else "not_ready", "checks": checks})
+
+
+def _ping_database() -> None:
+    from sqlalchemy import text
+
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))

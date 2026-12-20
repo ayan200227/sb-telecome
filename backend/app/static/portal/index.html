@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SB TELECOME account</title>
+  <link rel="stylesheet" href="portal.css">
+</head>
+<body>
+  <header><h1>SB TELECOME account</h1><button id="logout" hidden>Log out</button></header>
+  <main>
+    <section id="login-section">
+      <h2>Sign in</h2>
+      <form id="login-form" autocomplete="on">
+        <label>Email <input name="email" type="email" required autocomplete="username"></label>
+        <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+        <button type="submit">Sign in</button>
+      </form>
+      <form id="mfa-form" autocomplete="off" hidden>
+        <p>Enter the 6-digit code from your authenticator app, or one recovery code.</p>
+        <label>Verification code <input name="code" required autocomplete="one-time-code" maxlength="16"></label>
+        <button type="submit">Verify</button>
+        <button type="button" id="mfa-cancel">Cancel</button>
+      </form>
+      <h3>Forgot your password?</h3>
+      <form id="forgot-form" autocomplete="on">
+        <label>Email <input name="email" type="email" required autocomplete="username"></label>
+        <button type="submit">Send reset link</button>
+      </form>
+      <p id="forgot-message" role="status"></p>
+    </section>
+
+    <section id="reset-section" hidden>
+      <h2>Choose a new password</h2>
+      <form id="reset-form" autocomplete="off">
+        <label>New password (at least 12 characters) <input name="new_password" type="password" required minlength="12" autocomplete="new-password"></label>
+        <button type="submit">Save password</button>
+      </form>
+      <p id="reset-message" role="status"></p>
+    </section>
+
+    <section id="account-section" hidden>
+      <h2>Your account</h2>
+      <dl>
+        <dt>Email</dt><dd id="acct-email"></dd>
+        <dt>Name</dt><dd id="acct-name"></dd>
+        <dt>Phone</dt><dd id="acct-phone"></dd>
+        <dt>Two-step sign-in</dt><dd id="acct-mfa"></dd>
+      </dl>
+
+      <div id="mfa-off">
+        <button id="mfa-start" type="button">Set up two-step sign-in</button>
+        <div id="mfa-setup" hidden>
+          <p>In your authenticator app, add a new account and enter this key:</p>
+          <p><code id="mfa-secret"></code></p>
+          <form id="mfa-confirm-form" autocomplete="off">
+            <label>Code from the app <input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+            <button type="submit">Turn on</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="mfa-on" hidden>
+        <h3>Recovery codes</h3>
+        <p>Regenerating makes all existing recovery codes stop working.</p>
+        <form id="regen-form" autocomplete="off">
+          <label>Code from the app <input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+          <button type="submit">Generate new recovery codes</button>
+        </form>
+        <h3>Turn off two-step sign-in</h3>
+        <form id="disable-form" autocomplete="off">
+          <label>Code from the app <input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+          <button type="submit">Turn off</button>
+        </form>
+      </div>
+
+      <div id="codes" hidden>
+        <h3>Save these recovery codes now</h3>
+        <p>Each works once. They are shown only this time.</p>
+        <ul id="codes-list"></ul>
+        <button id="codes-done" type="button">I have saved them</button>
+      </div>
+      <p id="account-message" role="status"></p>
+    </section>
+  </main>
+  <script src="portal.js"></script>
+</body>
+</html>

@@ -8,8 +8,8 @@ pinned official ImageBuilder for the exact release/target, verifies its SHA-256 
 release's sha256sums file, builds with a fixed profile and package list (no shell involved),
 and records the image checksum and build log. Needs: tar (with zstd support), make, gcc and the usual ImageBuilder host tools.
 
-Limitation: sha256sums is fetched over HTTPS but its OpenWrt usign signature (sha256sums.sig) is not
-verified here; add usign verification before treating artifacts as release-grade.
+Before any ImageBuilder is used, the release's sha256sums.sig is verified against the OpenWrt usign public key
+configured in FIRMWARE_USIGN_PUBKEY_PATH. The worker refuses to build without that key.
 """
 
 import hashlib
@@ -25,6 +25,7 @@ from pathlib import Path
 from sqlalchemy import select, update
 
 from app.config import settings
+from app.usign import UsignError, verify_usign
 from app.database import Base, SessionLocal, engine
 from app.firmware import PACKAGE_RE, PROFILE_RE, TARGET_RE, VERSION_RE
 from app.models import FirmwareBuild, RouterModel
@@ -85,10 +86,28 @@ def _download(url: str, dest: Path) -> str:
     return digest.hexdigest()
 
 
+def verify_release_signature(sums_path: Path, sig_path: Path) -> None:
+    """Refuse to continue unless sha256sums is signed by the configured OpenWrt usign key."""
+    if not settings.firmware_usign_pubkey_path:
+        raise BuildError("FIRMWARE_USIGN_PUBKEY_PATH is not set; refusing to build unsigned release data")
+    try:
+        pubkey_text = Path(settings.firmware_usign_pubkey_path).read_text()
+    except OSError as exc:
+        raise BuildError("usign public key file cannot be read") from exc
+    try:
+        verify_usign(pubkey_text, sig_path.read_text(), sums_path.read_bytes())
+    except UsignError as exc:
+        raise BuildError(f"release signature check failed: {exc}") from exc
+
+
 def build_image(build: FirmwareBuild, model: RouterModel, workdir: Path, artifact_root: Path, log: list[str]) -> tuple[Path, str]:
     directory, sums_url = imagebuilder_urls(build.openwrt_version, model.openwrt_target)
     sums_path = workdir / "sha256sums"
+    sig_path = workdir / "sha256sums.sig"
     _download(sums_url, sums_path)
+    _download(f"{directory}/sha256sums.sig", sig_path)
+    verify_release_signature(sums_path, sig_path)
+    log.append("sha256sums signature verified (usign)")
     expected, archive_name = find_imagebuilder(sums_path.read_text(), build.openwrt_version, model.openwrt_target)
     archive = workdir / archive_name
     actual = _download(f"{directory}/{archive_name}", archive)

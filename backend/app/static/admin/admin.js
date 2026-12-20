@@ -150,15 +150,42 @@ function showApp() {
   for (const name of Object.keys(views)) tabs.append(el("button", { class: "tab", "data-tab": name, onclick: () => show(name) }, name));
   show("Plans");
 }
+let pendingMfaToken = null;
+async function completeLogin(data) {
+  accessToken = data.access_token; sessionStorage.setItem("sb_refresh", data.refresh_token);
+  try { await api("/router-models"); showApp(); } catch { alert("This account is not an administrator."); showLogin(); }
+}
+function showMfaStep(on) {
+  pendingMfaToken = on ? pendingMfaToken : null;
+  $("login-form").hidden = on; $("mfa-form").hidden = !on;
+  if (!on) $("mfa-form").reset();
+}
 $("login-form").onsubmit = async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   const r = await fetch("/auth/token", { method: "POST", body: new URLSearchParams({ username: f.get("email"), password: f.get("password") }) });
-  if (!r.ok) { alert(r.status === 429 ? "Too many attempts; wait a minute." : "Login failed"); return; }
+  if (!r.ok) { alert(r.status === 429 ? "Too many attempts; try again later." : "Login failed"); return; }
   const data = await r.json();
-  accessToken = data.access_token; sessionStorage.setItem("sb_refresh", data.refresh_token);
   e.target.reset();
-  try { await api("/router-models"); showApp(); } catch { alert("This account is not an administrator."); showLogin(); }
+  if (data.mfa_required) { pendingMfaToken = data.mfa_token; showMfaStep(true); return; }
+  await completeLogin(data);
 };
+$("mfa-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const code = String(new FormData(e.target).get("code") || "").trim();
+  // Six digits is an authenticator code; anything else is treated as a recovery code.
+  const isTotp = /^\d{6}$/.test(code);
+  const body = isTotp ? { mfa_token: pendingMfaToken, code } : { mfa_token: pendingMfaToken, recovery_code: code };
+  const r = await fetch(isTotp ? "/auth/mfa/verify" : "/auth/mfa/recovery", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) {
+    const detail = (await r.json().catch(() => ({}))).detail;
+    alert(r.status === 429 ? "Account locked after repeated failures. Try again later." : (detail || "Verification failed"));
+    if (r.status === 401 && /expired|Invalid or expired/i.test(detail || "")) showMfaStep(false);
+    return;
+  }
+  showMfaStep(false);
+  await completeLogin(await r.json());
+};
+$("mfa-cancel").onclick = () => showMfaStep(false);
 $("logout").onclick = async () => { try { await api("/auth/logout", { method: "POST" }); } catch { /* ignore */ } showLogin(); };
 (async () => { if (await refresh()) showApp(); })();

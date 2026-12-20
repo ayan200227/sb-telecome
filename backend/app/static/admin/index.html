@@ -16,6 +16,13 @@
         <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
         <button type="submit">Log in</button>
       </form>
+      <form id="mfa-form" autocomplete="off" hidden>
+        <p>Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+        <label>Verification code <input name="code" required inputmode="text" autocomplete="one-time-code" maxlength="16"></label>
+        <button type="submit">Verify</button>
+        <button type="button" id="mfa-cancel">Cancel</button>
+      </form>
+      <p><a href="/portal/">Forgot your password?</a></p>
     </section>
     <section id="app" hidden>
       <nav id="tabs"></nav>

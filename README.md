@@ -4,9 +4,10 @@ SB TELECOME is a staged router and hotspot management platform built around Open
 
 ## Current implementation status
 
-Feature-complete backend foundation (v0.6.0). Still pre-production: see "Before going live" below.
+Feature-complete backend foundation (v0.7.0). Still pre-production: see "Before going live" below.
 
 - **Accounts**: admin login (Argon2, short-lived JWT, refresh rotation, logout revocation), one-time CLI admin creation, and customer self-registration (`POST /customers/register`; customers can never become admins through the API).
+- **Account protection**: 5 failed sign-ins (password or MFA code) lock an account for 15 minutes. TOTP MFA (RFC 6238, standard library only) is enrolled at `POST /auth/mfa/setup` and confirmed at `POST /auth/mfa/confirm`; once enabled, login returns an `mfa_token` that is exchanged at `POST /auth/mfa/verify`. Operators recover locked or MFA-locked accounts with `python -m app.account_recovery --email ... --unlock --reset-mfa`, which is audit-logged.
 - **Router catalog and firmware**: exact-hardware catalog; a model is `supported` only after an admin records flash layout and evidence (`POST /router-models/{id}/verify`). Build requests (`POST /firmware/builds`) are refused for unverified hardware and accept only pinned releases such as `23.05.5`. A separate worker (`python -m app.firmware_worker`) downloads the official ImageBuilder, verifies its SHA-256, builds with a fixed argv (no shell) and records image checksum and log.
 - **Router management**: enroll deployed routers (`/router-devices`), per-router signing key shown once, key rotation, deactivation, and remote `reboot`. Routers call `/agent/*` with HMAC-signed, timestamped, nonce-protected requests; commands they receive are signed by the server so the router can verify them. A reference agent for OpenWrt + openNDS is in `router-agent/`.
 - **Hotspot sessions**: plans and vouchers, public voucher redemption (`POST /hotspot/redeem`, atomic single-use claim, device limit per plan, uniform error message), live sessions, automatic expiry sweep, per-voucher data-limit enforcement from router usage reports, admin revoke.
@@ -16,7 +17,20 @@ Feature-complete backend foundation (v0.6.0). Still pre-production: see "Before 
 
 ## Before going live
 
-Not done because it needs things this repository cannot supply: a payment-gateway adapter for your merchant (bKash, SSLCommerz, etc. need credentials and their own callback format; map it onto the signed event in `app/payments.py`), testing the firmware worker and router agent on real hardware (the signature code is verified, the `ndsctl` and ImageBuilder steps are not), `sha256sums.sig` (usign) verification in the worker, Alembic migrations, MFA for admins, a customer-facing portal UI, and the production items listed under the security baseline.
+Done in code but not yet verified on your infrastructure: Alembic migrations (`backend/migrations`, run `alembic upgrade head`), the encrypted backup and restore scripts (`scripts/`), and the usign check for firmware releases. Run them on staging first; the operations runbook is `docs/operations.md`.
+
+Still open, because each needs something outside this repository:
+
+- **Payment gateway adapter.** bKash, SSLCommerz or another provider needs your merchant account, sandbox credentials and their callback format. The signed-event logic in `app/payments.py` is ready to receive it.
+- **Real-hardware testing.** The firmware worker's ImageBuilder step and the router agent's `ndsctl` calls must be run on the routers you plan to deploy.
+- **OpenWrt usign public key.** The worker refuses to build until `FIRMWARE_USIGN_PUBKEY_PATH` points to the key. Obtain it from the OpenWrt project and check its fingerprint through a separate channel.
+- **Running the test suite on your side.** The development sandbox could not install FastAPI, pytest or Alembic, so the API tests were compiled and reviewed but not executed.
+- **Production monitoring and alerting.** `GET /health/ready` is in place. Metrics, dashboards and alert rules depend on your monitoring stack.
+- **Concurrency testing** of refresh-token rotation under load.
+
+## Customer portal
+
+`/portal/` lets customers and administrators sign in (with MFA), view their account, set up two-step sign-in with recovery codes, and reset a forgotten password by email. It does not yet show orders or vouchers, because the API has no per-customer order endpoints.
 
 ## Repository layout
 
@@ -77,7 +91,7 @@ Security controls currently in the code:
 - API responses include baseline browser security headers. In production, HTTPS redirect, HSTS, trusted-host allowlisting, and disabled interactive API docs are enabled.
 - GitHub Actions runs automated API tests and a scheduled Python dependency vulnerability audit.
 
-This is a security baseline, not a claim of complete production security. Before handling real customers or money, still implement and independently test: MFA for privileged accounts, account lockout and recovery, CSRF protection if cookie-based sessions are introduced, Alembic database migrations, least-privilege database credentials, encrypted backups and restore drills, centralized monitoring/alerting, formal secret scanning and incident response, router mutual authentication and signed commands, and payment webhook signature/idempotency checks. Refresh-token rotation and revocation are implemented in the API but still require production-grade concurrency testing and operational monitoring. Production deployment must set `APP_ENV=production`, a unique random `JWT_SECRET_KEY`, and exact `ALLOWED_HOSTS`; terminate HTTPS correctly at the trusted proxy and configure proxy headers safely.
+This is a security baseline, not a claim of complete production security. Implemented: MFA with recovery codes, account lockout, password reset by email with session revocation, encrypted MFA seeds, least-privilege database roles (`docs/security/database-roles.sql`), append-only audit trail, encrypted backups with restore drills, an incident-response runbook (`docs/security/incident-response.md`), and gitleaks in CI. CSRF protection is not needed for the current design because the API and both web UIs send bearer tokens, not cookies; add it if cookie-based sessions are ever introduced. Refresh-token rotation and revocation still need production-grade concurrency testing. Production deployment must set `APP_ENV=production`, a unique random `JWT_SECRET_KEY`, `MFA_ENCRYPTION_KEY`, exact `ALLOWED_HOSTS`, and SMTP settings; terminate HTTPS correctly at the trusted proxy and configure proxy headers safely.
 
 ## Router and firmware safety
 
