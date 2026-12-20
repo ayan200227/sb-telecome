@@ -99,6 +99,8 @@ def update_router_model(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="At least one field must be provided")
+    if "supported" in changes and changes["supported"] is None:
+        raise HTTPException(status_code=422, detail="supported must not be null")
 
     for field, value in changes.items():
         if field in {"vendor", "model", "hardware_revision", "openwrt_target", "profile"}:
@@ -109,14 +111,15 @@ def update_router_model(
                 raise HTTPException(status_code=422, detail=f"{field} must not be blank")
         setattr(item, field, value)
 
-    duplicate = db.scalar(
-        select(RouterModel).where(
-            RouterModel.id != router_id,
-            RouterModel.vendor == item.vendor,
-            RouterModel.model == item.model,
-            RouterModel.hardware_revision == item.hardware_revision,
+    with db.no_autoflush:
+        duplicate = db.scalar(
+            select(RouterModel).where(
+                RouterModel.id != router_id,
+                RouterModel.vendor == item.vendor,
+                RouterModel.model == item.model,
+                RouterModel.hardware_revision == item.hardware_revision,
+            )
         )
-    )
     if duplicate:
         raise HTTPException(status_code=409, detail="This exact hardware revision is already registered")
 

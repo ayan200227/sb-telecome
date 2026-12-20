@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -122,15 +122,19 @@ def update_plan(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="At least one field must be provided")
+    for field in ("price_paisa", "duration_minutes", "device_limit", "is_active"):
+        if field in changes and changes[field] is None:
+            raise HTTPException(status_code=422, detail=f"{field} must not be null")
     if "name" in changes:
         if changes["name"] is None:
             raise HTTPException(status_code=422, detail="Plan name must not be null")
         changes["name"] = changes["name"].strip()
         if len(changes["name"]) < 2:
             raise HTTPException(status_code=422, detail="Plan name must contain at least 2 characters")
-        duplicate = db.scalar(
-            select(HotspotPlan).where(HotspotPlan.id != plan_id, HotspotPlan.name == changes["name"])
-        )
+        with db.no_autoflush:
+            duplicate = db.scalar(
+                select(HotspotPlan).where(HotspotPlan.id != plan_id, HotspotPlan.name == changes["name"])
+            )
         if duplicate:
             raise HTTPException(status_code=409, detail="A plan with this name already exists")
     for field, value in changes.items():
@@ -202,10 +206,23 @@ def redeem_voucher(payload: VoucherRedeemRequest, db: Annotated[Session, Depends
     if not plan or not plan.is_active:
         raise HTTPException(status_code=409, detail="Voucher plan is unavailable")
 
-    voucher.redeemed_at = now
-    voucher.redeemed_by = payload.customer_reference.strip() if payload.customer_reference else None
+    result = db.execute(
+        update(HotspotVoucher)
+        .where(
+            HotspotVoucher.id == voucher.id,
+            HotspotVoucher.redeemed_at.is_(None),
+            or_(HotspotVoucher.expires_at.is_(None), HotspotVoucher.expires_at > now),
+        )
+        .values(
+            redeemed_at=now,
+            redeemed_by=payload.customer_reference.strip() if payload.customer_reference else None,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Voucher code has already been redeemed")
     db.commit()
-    db.refresh(voucher)
     return VoucherRedemptionResponse(code=voucher.code, redeemed_at=now, plan=plan)
 
 

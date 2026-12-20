@@ -1,5 +1,7 @@
 """API smoke, authorization, and token-lifecycle tests."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -170,12 +172,19 @@ def test_voucher_redeems_once_and_cannot_be_reused(client):
     })
     assert plan.status_code == 201
 
+    expires_at = (datetime.now(timezone(timedelta(hours=5, minutes=30))) + timedelta(days=1)).isoformat()
     issued = client.post("/hotspot/vouchers", json={
         "plan_id": plan.json()["id"],
         "quantity": 1,
+        "expires_at": expires_at,
     })
     assert issued.status_code == 201
     code = issued.json()[0]["code"]
+
+    assert client.patch(f"/hotspot/plans/{plan.json()['id']}", json={"is_active": False}).status_code == 200
+    unavailable = client.post("/hotspot/vouchers/redeem", json={"code": code})
+    assert unavailable.status_code == 409
+    assert client.patch(f"/hotspot/plans/{plan.json()['id']}", json={"is_active": True}).status_code == 200
 
     redeemed = client.post("/hotspot/vouchers/redeem", json={
         "code": code,
@@ -246,4 +255,46 @@ def test_update_rejects_null_required_text(client):
     })
     assert plan.status_code == 201
     assert client.patch(f"/hotspot/plans/{plan.json()['id']}", json={"name": None}).status_code == 422
+    assert client.patch(f"/hotspot/plans/{plan.json()['id']}", json={"device_limit": None}).status_code == 422
+    assert client.patch(f"/router-models/{router.json()['id']}", json={"supported": None}).status_code == 422
+    app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_update_rejects_duplicate_plan_and_router_keys(client):
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    first_router = client.post("/router-models", json={
+        "vendor": "Example",
+        "model": "Router A",
+        "hardware_revision": "v1",
+        "openwrt_target": "ramips/mt7621",
+        "profile": "example_router-a",
+    })
+    second_router = client.post("/router-models", json={
+        "vendor": "Example",
+        "model": "Router B",
+        "hardware_revision": "v1",
+        "openwrt_target": "ramips/mt7621",
+        "profile": "example_router-b",
+    })
+    assert first_router.status_code == second_router.status_code == 201
+    assert client.patch(f"/router-models/{second_router.json()['id']}", json={
+        "model": "Router A",
+    }).status_code == 409
+
+    first_plan = client.post("/hotspot/plans", json={
+        "name": "First Plan",
+        "price_paisa": 1000,
+        "duration_minutes": 30,
+    })
+    second_plan = client.post("/hotspot/plans", json={
+        "name": "Second Plan",
+        "price_paisa": 1000,
+        "duration_minutes": 30,
+    })
+    assert first_plan.status_code == second_plan.status_code == 201
+    assert client.patch(f"/hotspot/plans/{second_plan.json()['id']}", json={
+        "name": "First Plan",
+    }).status_code == 409
     app.dependency_overrides.pop(get_current_user, None)
