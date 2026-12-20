@@ -8,5 +8,5 @@ python-multipart>=0.0.9,<1.0
 email-validator>=2.2,<3.0
 redis>=5.0,<7.0
 psycopg[binary]>=3.2,<4.0
-cryptography>=43,<50
+cryptography>=50.0.0,<51
 alembic>=1.13,<2.0
