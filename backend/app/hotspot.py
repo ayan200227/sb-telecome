@@ -30,6 +30,17 @@ class HotspotPlanCreate(BaseModel):
     is_active: bool = True
 
 
+class HotspotPlanUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    price_paisa: int | None = Field(default=None, ge=0, le=100_000_000)
+    duration_minutes: int | None = Field(default=None, gt=0, le=525_600)
+    download_kbps: int | None = Field(default=None, gt=0, le=10_000_000)
+    upload_kbps: int | None = Field(default=None, gt=0, le=10_000_000)
+    data_limit_mb: int | None = Field(default=None, gt=0, le=10_000_000)
+    device_limit: int | None = Field(default=None, ge=1, le=100)
+    is_active: bool | None = None
+
+
 class HotspotPlanResponse(HotspotPlanCreate):
     id: int
     model_config = ConfigDict(from_attributes=True)
@@ -52,6 +63,17 @@ class VoucherResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class VoucherRedeemRequest(BaseModel):
+    code: str = Field(min_length=15, max_length=32)
+    customer_reference: str | None = Field(default=None, max_length=120)
+
+
+class VoucherRedemptionResponse(BaseModel):
+    code: str
+    redeemed_at: datetime
+    plan: HotspotPlanResponse
+
+
 def _new_code() -> str:
     alphabet = string.ascii_uppercase + string.digits
     return "SB-" + "".join(secrets.choice(alphabet) for _ in range(12))
@@ -71,13 +93,55 @@ def create_plan(
     db: Annotated[Session, Depends(get_db)],
     _admin: Annotated[User, Depends(require_admin)],
 ):
-    if db.scalar(select(HotspotPlan).where(HotspotPlan.name == payload.name.strip())):
+    name = payload.name.strip()
+    if len(name) < 2:
+        raise HTTPException(status_code=422, detail="Plan name must contain at least 2 characters")
+    if db.scalar(select(HotspotPlan).where(HotspotPlan.name == name)):
         raise HTTPException(status_code=409, detail="A plan with this name already exists")
-    item = HotspotPlan(**payload.model_dump(exclude={"name"}), name=payload.name.strip())
+    item = HotspotPlan(**payload.model_dump(exclude={"name"}), name=name)
     db.add(item)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A plan with this name already exists")
     db.refresh(item)
     return item
+
+
+@router.patch("/plans/{plan_id}", response_model=HotspotPlanResponse)
+def update_plan(
+    plan_id: int,
+    payload: HotspotPlanUpdate,
+    db: Annotated[Session, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_admin)],
+):
+    plan = db.get(HotspotPlan, plan_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Hotspot plan not found")
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="At least one field must be provided")
+    if "name" in changes:
+        if changes["name"] is None:
+            raise HTTPException(status_code=422, detail="Plan name must not be null")
+        changes["name"] = changes["name"].strip()
+        if len(changes["name"]) < 2:
+            raise HTTPException(status_code=422, detail="Plan name must contain at least 2 characters")
+        duplicate = db.scalar(
+            select(HotspotPlan).where(HotspotPlan.id != plan_id, HotspotPlan.name == changes["name"])
+        )
+        if duplicate:
+            raise HTTPException(status_code=409, detail="A plan with this name already exists")
+    for field, value in changes.items():
+        setattr(plan, field, value)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A plan with this name already exists")
+    db.refresh(plan)
+    return plan
 
 
 @router.post("/vouchers", response_model=list[VoucherResponse], status_code=status.HTTP_201_CREATED)
@@ -95,9 +159,12 @@ def create_vouchers(
             raise HTTPException(status_code=422, detail="expires_at must include a timezone")
         if expiry <= datetime.now(timezone.utc):
             raise HTTPException(status_code=422, detail="expires_at must be in the future")
+        expiry = expiry.astimezone(timezone.utc)
+    else:
+        expiry = None
 
     vouchers = [
-        HotspotVoucher(code=_new_code(), plan_id=plan.id, expires_at=payload.expires_at)
+        HotspotVoucher(code=_new_code(), plan_id=plan.id, expires_at=expiry)
         for _ in range(payload.quantity)
     ]
     db.add_all(vouchers)
@@ -109,6 +176,37 @@ def create_vouchers(
     for voucher in vouchers:
         db.refresh(voucher)
     return vouchers
+
+
+@router.post("/vouchers/redeem", response_model=VoucherRedemptionResponse)
+def redeem_voucher(payload: VoucherRedeemRequest, db: Annotated[Session, Depends(get_db)]):
+    code = payload.code.strip().upper()
+    voucher = db.scalar(
+        select(HotspotVoucher).where(HotspotVoucher.code == code).with_for_update()
+    )
+    now = datetime.now(timezone.utc)
+    if not voucher:
+        raise HTTPException(status_code=404, detail="Voucher code not found")
+    if voucher.redeemed_at is not None:
+        raise HTTPException(status_code=409, detail="Voucher code has already been redeemed")
+    if voucher.expires_at is not None:
+        expiry = voucher.expires_at
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        else:
+            expiry = expiry.astimezone(timezone.utc)
+        if expiry <= now:
+            raise HTTPException(status_code=410, detail="Voucher code has expired")
+
+    plan = db.get(HotspotPlan, voucher.plan_id)
+    if not plan or not plan.is_active:
+        raise HTTPException(status_code=409, detail="Voucher plan is unavailable")
+
+    voucher.redeemed_at = now
+    voucher.redeemed_by = payload.customer_reference.strip() if payload.customer_reference else None
+    db.commit()
+    db.refresh(voucher)
+    return VoucherRedemptionResponse(code=voucher.code, redeemed_at=now, plan=plan)
 
 
 @router.get("/vouchers", response_model=list[VoucherResponse])

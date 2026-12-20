@@ -155,3 +155,95 @@ def test_hotspot_management_requires_admin(client):
     )
     assert client.get("/hotspot/plans").status_code == 403
     app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_voucher_redeems_once_and_cannot_be_reused(client):
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    plan = client.post("/hotspot/plans", json={
+        "name": "Hourly 10 Mbps",
+        "price_paisa": 5000,
+        "duration_minutes": 60,
+        "download_kbps": 10240,
+        "upload_kbps": 2048,
+    })
+    assert plan.status_code == 201
+
+    issued = client.post("/hotspot/vouchers", json={
+        "plan_id": plan.json()["id"],
+        "quantity": 1,
+    })
+    assert issued.status_code == 201
+    code = issued.json()[0]["code"]
+
+    redeemed = client.post("/hotspot/vouchers/redeem", json={
+        "code": code,
+        "customer_reference": "Customer 1",
+    })
+    assert redeemed.status_code == 200
+    assert redeemed.json()["code"] == code
+    assert redeemed.json()["plan"]["name"] == "Hourly 10 Mbps"
+
+    reused = client.post("/hotspot/vouchers/redeem", json={"code": code})
+    assert reused.status_code == 409
+    app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_admin_can_update_router_and_plan(client):
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    router = client.post("/router-models", json={
+        "vendor": "Example",
+        "model": "Router Y",
+        "hardware_revision": "v2",
+        "openwrt_target": "ramips/mt7621",
+        "profile": "example_router-y",
+    })
+    assert router.status_code == 201
+    updated_router = client.patch(f"/router-models/{router.json()['id']}", json={
+        "supported": True,
+        "notes": "Verified candidate profile",
+    })
+    assert updated_router.status_code == 200
+    assert updated_router.json()["supported"] is True
+
+    plan = client.post("/hotspot/plans", json={
+        "name": "Original Plan",
+        "price_paisa": 2500,
+        "duration_minutes": 30,
+    })
+    assert plan.status_code == 201
+    updated_plan = client.patch(f"/hotspot/plans/{plan.json()['id']}", json={
+        "price_paisa": 3000,
+        "is_active": False,
+    })
+    assert updated_plan.status_code == 200
+    assert updated_plan.json()["price_paisa"] == 3000
+    assert updated_plan.json()["is_active"] is False
+    app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_update_rejects_null_required_text(client):
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    router = client.post("/router-models", json={
+        "vendor": "Example",
+        "model": "Router Z",
+        "hardware_revision": "v3",
+        "openwrt_target": "ramips/mt7621",
+        "profile": "example_router-z",
+    })
+    assert router.status_code == 201
+    assert client.patch(f"/router-models/{router.json()['id']}", json={"model": None}).status_code == 422
+
+    plan = client.post("/hotspot/plans", json={
+        "name": "Null-safe Plan",
+        "price_paisa": 1000,
+        "duration_minutes": 30,
+    })
+    assert plan.status_code == 201
+    assert client.patch(f"/hotspot/plans/{plan.json()['id']}", json={"name": None}).status_code == 422
+    app.dependency_overrides.pop(get_current_user, None)

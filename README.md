@@ -13,9 +13,11 @@ This repository is an early backend foundation, not a production service. Implem
 - Duplicate prevention for the same vendor/model/hardware revision.
 - Admin-only hotspot plan creation/listing with prices stored in paisa, duration, speed, data, and device limits.
 - Admin-only bulk single-use voucher code issuance and listing, linked to active plans.
+- Public voucher redemption with duplicate-use and expiry protection.
+- Admin API updates for router catalog records and hotspot plans.
 - Basic API tests for authentication, router catalog, hotspot plans, and voucher issuance; GitHub Actions CI workflow.
 
-Not implemented yet: actual OpenWrt image compilation, device flashing, router connectivity/management, customer accounts, voucher redemption and live hotspot sessions, payment gateway processing, production hosting, and a finished web admin interface.
+Not implemented yet: actual OpenWrt image compilation, device flashing, router connectivity/management, customer accounts, live hotspot session enforcement, payment gateway processing, production hosting, and a finished web admin interface.
 
 ## Repository layout
 
