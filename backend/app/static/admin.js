@@ -16,6 +16,7 @@ let plans = [];
 let routers = [];
 let vouchers = [];
 let devices = [];
+let firmwareImages = [];
 let noticeTimer;
 let refreshPromise = null;
 
@@ -25,6 +26,11 @@ function showNotice(message, isError = false) {
   notice.classList.toggle("error", isError);
   notice.hidden = false;
   noticeTimer = window.setTimeout(() => { notice.hidden = true; }, 5000);
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024 * 1024) return `${new Intl.NumberFormat().format(bytes)} B`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
 function showLogin(message = "") {
@@ -59,7 +65,7 @@ function refreshAccessToken() {
 async function request(path, options = {}, canRefresh = true) {
   const headers = new Headers(options.headers || {});
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-  if (options.body && !(options.body instanceof URLSearchParams)) {
+  if (options.body && !(options.body instanceof URLSearchParams) && !(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
   const response = await fetch(path, { ...options, headers });
@@ -175,6 +181,55 @@ function renderRouters() {
     modelSelect.value = selectedModel;
   }
   document.querySelector("#enrollment-form button[type=submit]").disabled = modelSelect.options.length === 0;
+
+  const firmwareModelSelect = document.querySelector("#firmware-model");
+  const selectedFirmwareModel = firmwareModelSelect.value;
+  firmwareModelSelect.replaceChildren();
+  for (const router of routers) {
+    const option = element("option", `${router.vendor} ${router.model} · ${router.hardware_revision} · ${router.openwrt_target}/${router.profile}`);
+    option.value = String(router.id);
+    firmwareModelSelect.append(option);
+  }
+  if (routers.some((router) => String(router.id) === selectedFirmwareModel)) {
+    firmwareModelSelect.value = selectedFirmwareModel;
+  }
+  document.querySelector("#firmware-form button[type=submit]").disabled = routers.length === 0;
+}
+
+function renderFirmwareImages() {
+  const body = document.querySelector("#firmware-body");
+  body.replaceChildren();
+  const modelById = new Map(routers.map((model) => [model.id, model]));
+  for (const image of firmwareImages) {
+    const model = modelById.get(image.router_model_id);
+    const row = document.createElement("tr");
+    const profile = document.createElement("td");
+    profile.append(element("strong", `${image.vendor} ${image.model} · ${image.hardware_revision}`));
+    profile.append(element("span", `${image.openwrt_target} / ${image.profile}`, "subtext"));
+    addCell(row, profile);
+    const file = document.createElement("td");
+    file.append(element("strong", image.filename));
+    file.append(element("span", `${image.firmware_version} · ${image.image_type} · ${formatBytes(image.size_bytes)}`, "subtext"));
+    addCell(row, file);
+    const hash = element("code", `${image.sha256.slice(0, 12)}…`);
+    hash.title = image.sha256;
+    addCell(row, hash);
+    addCell(row, element("span", image.is_verified ? "Verified" : "Unverified", `badge ${image.is_verified ? "supported" : "unsupported"}`));
+    const actions = document.createElement("td");
+    const download = element("button", "Download", "row-action");
+    download.type = "button";
+    download.addEventListener("click", () => downloadFirmware(image));
+    actions.append(download);
+    const verify = element("button", image.is_verified ? "Remove approval" : "Verify", "row-action");
+    verify.type = "button";
+    verify.disabled = !image.is_verified && !model?.supported;
+    if (verify.disabled) verify.title = "Verify the router hardware profile before approving this image";
+    verify.addEventListener("click", () => openVerificationEditor(image));
+    actions.append(verify);
+    row.append(actions);
+    body.append(row);
+  }
+  document.querySelector("#firmware-empty").hidden = firmwareImages.length > 0;
 }
 
 function renderDevices() {
@@ -244,16 +299,18 @@ function renderVouchers() {
 }
 
 async function loadDashboard() {
-  [plans, routers, vouchers, devices] = await Promise.all([
+  [plans, routers, vouchers, devices, firmwareImages] = await Promise.all([
     request("/hotspot/plans"),
     request("/router-models"),
     request("/hotspot/vouchers?limit=100"),
     request("/router-devices"),
+    request("/firmware-images"),
   ]);
   renderPlans();
   renderRouters();
   renderVouchers();
   renderDevices();
+  renderFirmwareImages();
 }
 
 async function signIn(email, password) {
@@ -321,6 +378,44 @@ function openLicenseEditor(device) {
   document.querySelector("#license-dialog").showModal();
 }
 
+function openVerificationEditor(image) {
+  const form = document.querySelector("#verify-form");
+  form.reset();
+  form.elements.artifact_id.value = String(image.id);
+  form.elements.action.value = image.is_verified ? "unverify" : "verify";
+  document.querySelector("#verify-dialog-title").textContent = image.is_verified ? "Remove image approval" : "Verify image";
+  document.querySelector("#verify-submit").textContent = image.is_verified ? "Remove approval" : "Approve image";
+  document.querySelector("#verify-image-label").textContent = `${image.vendor} ${image.model} · ${image.hardware_revision} · SHA-256 ${image.sha256}`;
+  document.querySelector("#verify-dialog").showModal();
+}
+
+async function downloadFirmware(image) {
+  const path = `/firmware-images/${image.id}/download`;
+  const fetchImage = () => fetch(path, { headers: { Authorization: `Bearer ${accessToken}` } });
+  try {
+    let response = await fetchImage();
+    if (response.status === 401) {
+      if (!(await refreshAccessToken())) {
+        showLogin("Session expired. আবার sign in করুন।");
+        throw new Error("Session expired");
+      }
+      response = await fetchImage();
+    }
+    if (!response.ok) throw new Error(`Download failed (${response.status})`);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = element("a");
+    link.href = url;
+    link.download = image.filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    showNotice(error.message, true);
+  }
+}
+
 function numberOrNull(value) {
   return value === "" ? null : Number(value);
 }
@@ -348,6 +443,45 @@ loginForm.addEventListener("submit", async (event) => {
     showLogin(error.message);
   } finally {
     button.disabled = false;
+  }
+});
+
+document.querySelector("#firmware-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submitButton = event.submitter;
+  submitButton.disabled = true;
+  try {
+    await request("/firmware-images", { method: "POST", body: new FormData(form) });
+    form.reset();
+    await loadDashboard();
+    showNotice("Custom image uploaded and marked unverified until tested.");
+  } catch (error) {
+    showNotice(error.message, true);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+document.querySelector("#verify-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submitButton = event.submitter;
+  submitButton.disabled = true;
+  const id = form.elements.artifact_id.value;
+  const unverify = form.elements.action.value === "unverify";
+  try {
+    await request(`/firmware-images/${id}${unverify ? "/verification" : "/verify"}`, {
+      method: unverify ? "DELETE" : "POST",
+      body: JSON.stringify({ verification_notes: form.elements.verification_notes.value.trim() }),
+    });
+    document.querySelector("#verify-dialog").close();
+    await loadDashboard();
+    showNotice(unverify ? "Firmware approval removed." : "Firmware image approved for this router profile.");
+  } catch (error) {
+    showNotice(error.message, true);
+  } finally {
+    submitButton.disabled = false;
   }
 });
 
@@ -419,7 +553,7 @@ document.querySelector("#logout-button").addEventListener("click", async () => {
 document.querySelectorAll("[data-tab]").forEach((tab) => {
   tab.addEventListener("click", () => {
     document.querySelectorAll("[data-tab]").forEach((item) => item.classList.toggle("active", item === tab));
-    for (const name of ["plans", "vouchers", "routers", "licenses"]) {
+    for (const name of ["plans", "vouchers", "routers", "firmware", "licenses"]) {
       document.querySelector(`#panel-${name}`).hidden = tab.dataset.tab !== name;
     }
   });

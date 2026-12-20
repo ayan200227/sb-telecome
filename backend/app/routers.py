@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import RouterModel, User
+from app.models import FirmwareArtifact, RouterModel, User
 
 router = APIRouter(prefix="/router-models", tags=["router catalog"])
 
@@ -109,6 +109,22 @@ def update_router_model(
             value = value.strip()
             if not value:
                 raise HTTPException(status_code=422, detail=f"{field} must not be blank")
+            changes[field] = value
+
+    identity_fields = {"vendor", "model", "hardware_revision", "openwrt_target", "profile"}
+    identity_changes = {
+        field for field in identity_fields
+        if field in changes and changes[field] != getattr(item, field)
+    }
+    if identity_changes and db.scalar(
+        select(FirmwareArtifact.id).where(FirmwareArtifact.router_model_id == router_id).limit(1)
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Create a new router catalog entry to change hardware identity after uploading firmware",
+        )
+
+    for field, value in changes.items():
         setattr(item, field, value)
 
     with db.no_autoflush:

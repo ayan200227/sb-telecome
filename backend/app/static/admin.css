@@ -88,6 +88,12 @@ td strong { color: var(--ink); font-size: 11px; font-weight: 700; }
 .empty { padding: 32px; color: #8c99aa; font-size: 12px; text-align: center; }
 .inline-form { display: flex; align-items: end; gap: 12px; margin: 0 0 19px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .inline-form label { flex: 1; margin: 0; }
+.firmware-heading { margin-top: 26px; }
+.firmware-form { flex-wrap: wrap; }
+.firmware-form label { min-width: 180px; }
+.firmware-form input[type="file"] { padding: 8px; font-size: 11px; }
+.firmware-warning { margin: -7px 0 16px; line-height: 1.6; }
+.row-action:disabled { cursor: not-allowed; opacity: .5; }
 .claim-result { display: flex; align-items: center; gap: 14px; margin: 0 0 19px; padding: 14px 16px; border: 1px solid #cce8da; border-radius: 9px; background: #f1faf6; }
 .claim-result div { display: grid; flex: 1; gap: 4px; }
 .claim-result strong { color: #287550; font-size: 11px; }
@@ -129,7 +135,7 @@ td strong { color: var(--ink); font-size: 11px; font-weight: 700; }
   .stat-card span { font-size: 9px; }
   .stat-card strong { font-size: 23px; }
   .stat-card small { font-size: 8px; }
-  .tabs { gap: 18px; margin-top: 23px; }
+  .tabs { flex-wrap: wrap; gap: 8px 18px; margin-top: 23px; }
   .tab { font-size: 11px; }
   .inline-form { align-items: stretch; flex-direction: column; }
   .inline-form label { width: 100%; }

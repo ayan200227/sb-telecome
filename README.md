@@ -17,9 +17,10 @@ This repository is an early backend foundation, not a production service. Implem
 - Admin API updates for router catalog records and hotspot plans.
 - Same-origin administrator web interface for managing router models, plans, and vouchers.
 - One-time router enrollment codes and admin-controlled per-router license issue/revocation with optional expiry.
+- Administrator firmware-image uploads tied to an exact router profile, SHA-256 checksums, and manual verification status.
 - Basic API tests for authentication, router catalog, hotspot plans, and voucher issuance; GitHub Actions CI workflow.
 
-Not implemented yet: actual OpenWrt image compilation, device flashing, a router-side enrollment/license agent, live hotspot session enforcement, customer accounts, payment gateway processing, and production hosting.
+Not implemented yet: actual OpenWrt image compilation, device flashing, customer firmware downloads, a router-side enrollment/license agent, live hotspot session enforcement, customer accounts, payment gateway processing, and production hosting.
 
 ## Repository layout
 
@@ -71,7 +72,7 @@ From the `backend/` directory, after applying migrations with `alembic upgrade h
 python -m app.create_admin
 ```
 
-This is a one-time CLI operation. Never commit `.env`, passwords, JWT secrets, payment credentials, or router credentials. Before deploying a new version, apply reviewed migrations using `alembic upgrade head`. Production requires a strong random `JWT_SECRET_KEY`, PostgreSQL, HTTPS, backups, rate limiting, and monitoring.
+This is a one-time CLI operation. Never commit `.env`, passwords, JWT secrets, payment credentials, or router credentials. Before deploying a new version, apply reviewed migrations using `alembic upgrade head`. Production requires a strong random `JWT_SECRET_KEY`, PostgreSQL, HTTPS, backups, rate limiting, monitoring, and an existing writable persistent directory configured with an absolute `FIRMWARE_STORAGE_DIR` path. Mount durable storage at the same path for every API instance; uploaded image files are not stored in the database.
 
 For an existing database created by an earlier release, take and verify a backup first. Since the initial migration represents the existing schema, inspect the database to confirm all current tables and columns match `backend/app/models.py`, then run `alembic stamp head` once to mark that schema as baselined. Do not stamp an empty or partially migrated database.
 
@@ -92,6 +93,8 @@ This is a security baseline, not a claim of complete production security. Before
 ## Router and firmware safety
 
 A router must not be offered a firmware image until its exact model, hardware revision, flash layout, and OpenWrt target are verified. Similar model names do not prove compatibility. Build a separate image for each verified hardware profile; there is no safe universal image for different routers. The catalog stores candidate profiles as unsupported by default; adding a record does not mean a firmware image exists or is safe to flash. A shared licensing API can serve multiple verified models, but the firmware build and recovery procedure remain model-specific.
+
+The admin dashboard's **Firmware images** tab accepts `.bin`, `.img`, `.itb`, and `.trx` files up to 128 MiB. Upload a separately built image for its exact catalog profile. Uploads are unverified by default; approval requires an already verified router profile and written test notes. The dashboard displays each image's SHA-256 checksum. Changing a router's hardware identity is blocked after an image is attached; create a new catalog entry instead. This registry stores and serves images to administrators only—it does not build, flash, or provide customer downloads.
 
 ## Hotspot and router license APIs
 

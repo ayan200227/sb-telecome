@@ -67,6 +67,7 @@
           <button class="tab active" data-tab="plans" type="button">Hotspot plans</button>
           <button class="tab" data-tab="vouchers" type="button">Vouchers</button>
           <button class="tab" data-tab="routers" type="button">Router catalog</button>
+          <button class="tab" data-tab="firmware" type="button">Firmware images</button>
           <button class="tab" data-tab="licenses" type="button">Device licenses</button>
         </nav>
 
@@ -105,6 +106,24 @@
           <div class="table-wrap">
             <table><thead><tr><th>Hardware</th><th>Revision</th><th>OpenWrt target</th><th>Profile</th><th>Status</th><th></th></tr></thead><tbody id="routers-body"></tbody></table>
             <p id="routers-empty" class="empty" hidden>No router models registered.</p>
+          </div>
+        </section>
+
+        <section id="panel-firmware" class="panel" hidden>
+          <div class="section-heading firmware-heading">
+            <div><h2>Custom firmware images</h2><p class="muted">Upload the image built for one exact router profile. Images stay unverified until tested.</p></div>
+          </div>
+          <form id="firmware-form" class="inline-form firmware-form">
+            <label>Exact router profile<select id="firmware-model" name="router_model_id" required></select></label>
+            <label>OpenWrt version<input name="firmware_version" maxlength="80" placeholder="e.g. 25.12.6" required></label>
+            <label>Image type<select name="image_type" required><option value="sysupgrade">Sysupgrade</option><option value="factory">Factory</option><option value="recovery">Recovery</option></select></label>
+            <label>Firmware file<input name="file" type="file" accept=".bin,.img,.itb,.trx" required></label>
+            <button class="button primary" type="submit">Upload image</button>
+          </form>
+          <p class="small muted firmware-warning">Maximum 128 MiB. Confirm the model, hardware revision, target and profile before upload; verify a test flash and recovery path before approving an image.</p>
+          <div class="table-wrap">
+            <table><thead><tr><th>Exact router profile</th><th>Image</th><th>SHA-256</th><th>Status</th><th></th></tr></thead><tbody id="firmware-body"></tbody></table>
+            <p id="firmware-empty" class="empty" hidden>No custom firmware images uploaded.</p>
           </div>
         </section>
 
@@ -172,6 +191,17 @@
         <p id="license-device-label" class="muted"></p>
         <label>Expiry (leave empty for no expiry)<input name="expires_at" type="datetime-local"></label>
         <div class="dialog-actions"><button class="button ghost" data-close-dialog type="button">Cancel</button><button class="button primary" type="submit">Activate license</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="verify-dialog" class="edit-dialog">
+      <form id="verify-form" method="dialog">
+        <div class="dialog-heading"><div><p class="eyebrow">FIRMWARE REVIEW</p><h2 id="verify-dialog-title">Verify image</h2></div><button class="icon-button" data-close-dialog type="button" aria-label="Close">×</button></div>
+        <input name="artifact_id" type="hidden">
+        <input name="action" type="hidden">
+        <p id="verify-image-label" class="muted"></p>
+        <label>Test notes / reason<textarea name="verification_notes" minlength="10" maxlength="1000" rows="4" required></textarea></label>
+        <div class="dialog-actions"><button class="button ghost" data-close-dialog type="button">Cancel</button><button id="verify-submit" class="button primary" type="submit">Approve image</button></div>
       </form>
     </dialog>
   </body>

@@ -13,6 +13,7 @@ Use defense in depth: prevent unauthorized access, limit blast radius, detect su
 - Production configuration rejects SQLite and requires PostgreSQL and Redis.
 - Alembic migrations are required before application startup; production startup fails closed if the database is not at the current revision.
 - Router enrollment uses expiring one-time claim codes; routers receive unique bearer credentials that are stored as hashes and can be revoked.
+- Firmware uploads are administrator-only, size-limited, stored under random server-generated names on a configured persistent directory, and checksummed; uploads are unverified until manually approved for a verified hardware profile. Current downloads are administrator-only.
 - HTTPS redirect, HSTS, trusted-host allowlist, no interactive API docs in production.
 - Security response headers.
 - CI API tests, dependency audit, Bandit static scan, Gitleaks secret scan, and CodeQL analysis.
@@ -28,6 +29,7 @@ Use defense in depth: prevent unauthorized access, limit blast radius, detect su
 7. Upgrade router authentication beyond bearer-token polling before production: require per-device cryptographic identity, mutual TLS or equivalent authenticated channels, signed commands, replay protection, and revocation.
 8. Verify payment webhooks cryptographically, enforce idempotency, reconcile with provider APIs, and never trust browser redirects as proof of payment.
 9. Add a documented incident response plan, secret rotation, restore drills, external penetration test, dependency/SBOM review, and privacy/data-retention controls.
+10. Back up the firmware storage volume, monitor capacity, and add retention/quota controls before accepting uploads at scale.
 
 ## Operational protections for GitHub and deployment
 

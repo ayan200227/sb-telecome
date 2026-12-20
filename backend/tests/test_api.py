@@ -1,5 +1,6 @@
 """API smoke, authorization, and token-lifecycle tests."""
 
+import hashlib
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -9,6 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.auth import get_current_user
+from app.config import settings
 from app.database import Base, get_db
 from app.main import app
 from app.models import User
@@ -404,4 +406,73 @@ def test_router_enrollment_license_issue_and_revocation(client):
     assert client.post(check_url, headers=headers).json()["reason"] == "license_revoked"
     assert client.post(f"/router-devices/{device_id}/revoke").status_code == 200
     assert client.post(check_url, headers=headers).status_code == 401
+    app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_admin_can_upload_verify_and_download_model_specific_firmware(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "firmware_storage_dir", tmp_path)
+    assert client.get("/firmware-images").status_code == 401
+    assert client.post("/firmware-images", files={"file": ("image.bin", b"x")}).status_code == 401
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    model = client.post("/router-models", json={
+        "vendor": "Example",
+        "model": "Image Router",
+        "hardware_revision": "v1",
+        "openwrt_target": "test/target",
+        "profile": "image_router",
+    })
+    assert model.status_code == 201
+    model_id = model.json()["id"]
+    content = b"disposable test firmware image"
+
+    upload = client.post("/firmware-images", data={
+        "router_model_id": str(model_id),
+        "firmware_version": " 25.12.6 ",
+        "image_type": "sysupgrade",
+    }, files={"file": ("../custom.bin", content, "application/octet-stream")})
+    assert upload.status_code == 201
+    artifact = upload.json()
+    assert artifact["filename"] == "custom.bin"
+    assert artifact["firmware_version"] == "25.12.6"
+    assert artifact["is_verified"] is False
+    assert artifact["sha256"] == hashlib.sha256(content).hexdigest()
+    assert client.patch(f"/router-models/{model_id}", json={"profile": "different_profile"}).status_code == 409
+    assert client.post("/firmware-images", data={
+        "router_model_id": str(model_id),
+        "firmware_version": "25.12.6",
+        "image_type": "sysupgrade",
+    }, files={"file": ("empty.bin", b"", "application/octet-stream")}).status_code == 422
+    assert client.post("/firmware-images", data={
+        "router_model_id": str(model_id),
+        "firmware_version": "25.12.6",
+        "image_type": "sysupgrade",
+    }, files={"file": ("not-firmware.txt", b"nope", "text/plain")}).status_code == 422
+
+    verification = client.post(f"/firmware-images/{artifact['id']}/verify", json={
+        "verification_notes": "Flash-tested on exact revision v1",
+    })
+    assert verification.status_code == 409
+    assert client.patch(f"/router-models/{model_id}", json={"supported": True}).status_code == 200
+    verification = client.post(f"/firmware-images/{artifact['id']}/verify", json={
+        "verification_notes": "Flash-tested on exact revision v1",
+    })
+    assert verification.status_code == 200
+    assert verification.json()["is_verified"] is True
+
+    downloaded = client.get(f"/firmware-images/{artifact['id']}/download")
+    assert downloaded.status_code == 200
+    assert downloaded.content == content
+    assert downloaded.headers["x-firmware-sha256"] == artifact["sha256"]
+    monkeypatch.setattr("app.firmware.MAX_IMAGE_SIZE_BYTES", 4)
+    oversized = client.post("/firmware-images", data={
+        "router_model_id": str(model_id),
+        "firmware_version": "25.12.6",
+        "image_type": "sysupgrade",
+    }, files={"file": ("oversized.bin", b"12345", "application/octet-stream")})
+    assert oversized.status_code == 413
+    assert client.request("DELETE", f"/firmware-images/{artifact['id']}/verification", json={
+        "verification_notes": "Approval withdrawn for further review",
+    }).json()["is_verified"] is False
     app.dependency_overrides.pop(get_current_user, None)

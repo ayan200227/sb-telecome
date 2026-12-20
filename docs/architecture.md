@@ -2,13 +2,13 @@
 
 ## Initial service boundary
 
-The first service is a FastAPI application. It exposes authentication, administrator-managed router inventory and hotspot plans, voucher issuance and single-use redemption, and a database-backed health check. Customer accounts, live router sessions, payments, and firmware operations are not active yet.
+The first service is a FastAPI application. It exposes authentication, administrator-managed router inventory and hotspot plans, voucher issuance and single-use redemption, an administrator-only model-specific firmware artifact registry, and a database-backed health check. Customer accounts, live router sessions, payments, firmware building/flashing, and customer firmware downloads are not active yet.
 
 ## Planned components
 
 1. **Identity and access** — secure operator accounts, password hashing, session/token lifecycle, and role-based authorization.
 2. **Router inventory** — router model, exact hardware revision, OpenWrt target, flash layout, and verified image profile.
-3. **Firmware builder** — isolated build workers, pinned OpenWrt source/version, checksums, build logs, and artifact retention.
+3. **Firmware registry and builder** — the admin-only registry stores uploaded images against exact hardware profiles with checksums and manual approvals; isolated build workers, pinned OpenWrt source/version, build logs, and automated artifact retention remain future work.
 4. **Hotspot control plane** — plans, vouchers, device enrollment and licenses; customer accounts, active sessions, quotas, and bandwidth enforcement remain future work.
 5. **Payment adapters** — official provider APIs, signed webhook validation, idempotency, and reconciliation.
 6. **Administration UI** — tenant/operator workflows and audit history.
@@ -21,6 +21,8 @@ The first service is a FastAPI application. It exposes authentication, administr
 - Keep the licensing protocol model-independent, while validating each device against its registered and verified hardware profile.
 - Build and test in an isolated worker; do not run firmware build commands inside the API process.
 - Publish image checksum, source revision, target profile, and build log with every artifact.
+- Keep uploaded images unverified until the exact profile has been verified and a test flash/recovery check is documented.
+- Store binary artifacts on persistent mounted storage, separate from the relational database.
 - Clearly label unsupported devices; do not offer a flash image for them.
 
 ## Delivery phases

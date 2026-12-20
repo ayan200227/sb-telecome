@@ -1,5 +1,7 @@
 """Environment-backed application settings with fail-closed production validation."""
 
+from pathlib import Path
+
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -8,6 +10,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str = "sqlite:///./sb_telecome.db"
     redis_url: str | None = None
+    firmware_storage_dir: Path | None = None
     jwt_secret_key: str = Field(
         default="development-only-secret-change-before-production",
         min_length=32,
@@ -57,6 +60,8 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires PostgreSQL; SQLite is not supported.")
             if not self.redis_url:
                 raise ValueError("Production requires REDIS_URL for shared rate limiting.")
+            if not self.firmware_storage_dir or not self.firmware_storage_dir.is_absolute():
+                raise ValueError("Production requires an absolute persistent FIRMWARE_STORAGE_DIR.")
         return self
 
 

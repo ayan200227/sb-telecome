@@ -20,6 +20,7 @@ from app.auth import router as auth_router
 from app.config import settings
 from app.database import engine
 from app.device_licenses import router as device_license_router
+from app.firmware import router as firmware_router
 from app.routers import router as router_catalog
 from app.hotspot import router as hotspot_router
 
@@ -39,6 +40,12 @@ async def lifespan(app: FastAPI):
     app.state.redis = None
     if settings.app_env.lower() != "test":
         _assert_database_migrations_current()
+    if production and (
+        settings.firmware_storage_dir is None
+        or not settings.firmware_storage_dir.is_dir()
+        or not os.access(settings.firmware_storage_dir, os.W_OK)
+    ):
+        raise RuntimeError("FIRMWARE_STORAGE_DIR must be an existing writable persistent directory.")
     if settings.redis_url:
         redis_client = Redis.from_url(settings.redis_url, decode_responses=True)
         await redis_client.ping()
@@ -112,6 +119,7 @@ app.include_router(auth_router)
 app.include_router(router_catalog)
 app.include_router(hotspot_router)
 app.include_router(device_license_router)
+app.include_router(firmware_router)
 
 
 @app.get("/admin", include_in_schema=False)
