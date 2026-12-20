@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SB TELECOME Admin</title>
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <header><h1>SB TELECOME Admin</h1><button id="logout" hidden>Log out</button></header>
+  <main>
+    <section id="login">
+      <h2>Administrator login</h2>
+      <form id="login-form" autocomplete="on">
+        <label>Email <input name="email" type="email" required autocomplete="username"></label>
+        <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+        <button type="submit">Log in</button>
+      </form>
+    </section>
+    <section id="app" hidden>
+      <nav id="tabs"></nav>
+      <div id="notice" role="status"></div>
+      <div id="view"></div>
+    </section>
+  </main>
+  <script src="admin.js"></script>
+</body>
+</html>

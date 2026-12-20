@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.audit import audit
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import RouterModel, User
@@ -48,7 +49,7 @@ def list_router_models(
 def create_router_model(
     payload: RouterModelCreate,
     db: Annotated[Session, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_admin)],
+    admin: Annotated[User, Depends(require_admin)],
 ):
     duplicate = db.scalar(
         select(RouterModel).where(
@@ -61,6 +62,8 @@ def create_router_model(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This exact hardware revision is already registered")
     item = RouterModel(**payload.model_dump(), supported=False)
     db.add(item)
+    db.flush()
+    audit(db, admin, "router_model.create", f"router_model:{item.id}", f"{item.vendor} {item.model} {item.hardware_revision}")
     db.commit()
     db.refresh(item)
     return item

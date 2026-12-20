@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.audit import audit
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import HotspotPlan, HotspotVoucher, User
@@ -69,12 +70,14 @@ def list_plans(
 def create_plan(
     payload: HotspotPlanCreate,
     db: Annotated[Session, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_admin)],
+    admin: Annotated[User, Depends(require_admin)],
 ):
     if db.scalar(select(HotspotPlan).where(HotspotPlan.name == payload.name.strip())):
         raise HTTPException(status_code=409, detail="A plan with this name already exists")
     item = HotspotPlan(**payload.model_dump(exclude={"name"}), name=payload.name.strip())
     db.add(item)
+    db.flush()
+    audit(db, admin, "plan.create", f"plan:{item.id}", item.name)
     db.commit()
     db.refresh(item)
     return item
@@ -84,7 +87,7 @@ def create_plan(
 def create_vouchers(
     payload: VoucherBatchCreate,
     db: Annotated[Session, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_admin)],
+    admin: Annotated[User, Depends(require_admin)],
 ):
     plan = db.get(HotspotPlan, payload.plan_id)
     if not plan or not plan.is_active:
@@ -101,6 +104,7 @@ def create_vouchers(
         for _ in range(payload.quantity)
     ]
     db.add_all(vouchers)
+    audit(db, admin, "voucher.issue", f"plan:{plan.id}", f"quantity={payload.quantity}")
     try:
         db.commit()
     except IntegrityError:

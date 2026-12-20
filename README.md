@@ -4,25 +4,28 @@ SB TELECOME is a staged router and hotspot management platform built around Open
 
 ## Current implementation status
 
-This repository is an early backend foundation, not a production service. Implemented:
+Feature-complete backend foundation (v0.6.0). Still pre-production: see "Before going live" below.
 
-- FastAPI application with health endpoint and interactive API docs.
-- Email/password login with Argon2 password hashing, short-lived JWT access tokens, persisted refresh sessions, refresh-token rotation, and logout revocation.
-- One-time command-line creation of the first administrator; no public admin signup.
-- Admin-only router hardware catalog. Each record includes exact hardware revision, OpenWrt target, and image profile.
-- Duplicate prevention for the same vendor/model/hardware revision.
-- Admin-only hotspot plan creation/listing with prices stored in paisa, duration, speed, data, and device limits.
-- Admin-only bulk single-use voucher code issuance and listing, linked to active plans.
-- Basic API tests for authentication, router catalog, hotspot plans, and voucher issuance; GitHub Actions CI workflow.
+- **Accounts**: admin login (Argon2, short-lived JWT, refresh rotation, logout revocation), one-time CLI admin creation, and customer self-registration (`POST /customers/register`; customers can never become admins through the API).
+- **Router catalog and firmware**: exact-hardware catalog; a model is `supported` only after an admin records flash layout and evidence (`POST /router-models/{id}/verify`). Build requests (`POST /firmware/builds`) are refused for unverified hardware and accept only pinned releases such as `23.05.5`. A separate worker (`python -m app.firmware_worker`) downloads the official ImageBuilder, verifies its SHA-256, builds with a fixed argv (no shell) and records image checksum and log.
+- **Router management**: enroll deployed routers (`/router-devices`), per-router signing key shown once, key rotation, deactivation, and remote `reboot`. Routers call `/agent/*` with HMAC-signed, timestamped, nonce-protected requests; commands they receive are signed by the server so the router can verify them. A reference agent for OpenWrt + openNDS is in `router-agent/`.
+- **Hotspot sessions**: plans and vouchers, public voucher redemption (`POST /hotspot/redeem`, atomic single-use claim, device limit per plan, uniform error message), live sessions, automatic expiry sweep, per-voucher data-limit enforcement from router usage reports, admin revoke.
+- **Payments**: orders priced server-side, signed-webhook confirmation (HMAC-SHA256), idempotent events, amount re-check, voucher issued only after a verified paid event. Disabled until `PAYMENTS_ENABLED=true` and `PAYMENT_WEBHOOK_SECRET` are set.
+- **Admin web UI**: `/admin/` (plans, vouchers, routers, sessions, customers, orders, firmware, audit log) with a strict CSP and no inline scripts.
+- **Audit log** for privileged actions (`GET /audit-logs`), tests (60+), and GitHub Actions CI.
 
-Not implemented yet: actual OpenWrt image compilation, device flashing, router connectivity/management, customer accounts, voucher redemption and live hotspot sessions, payment gateway processing, production hosting, and a finished web admin interface.
+## Before going live
+
+Not done because it needs things this repository cannot supply: a payment-gateway adapter for your merchant (bKash, SSLCommerz, etc. need credentials and their own callback format; map it onto the signed event in `app/payments.py`), testing the firmware worker and router agent on real hardware (the signature code is verified, the `ndsctl` and ImageBuilder steps are not), `sha256sums.sig` (usign) verification in the worker, Alembic migrations, MFA for admins, a customer-facing portal UI, and the production items listed under the security baseline.
 
 ## Repository layout
 
 ```text
 backend/
-  app/                  FastAPI application
+  app/                  FastAPI application (app/static/admin = admin UI)
   tests/                API tests
+router-agent/
+  sb-agent.sh           Reference OpenWrt router agent
   requirements.txt      Runtime dependencies
   requirements-dev.txt  Test dependencies
 docs/
@@ -78,15 +81,15 @@ This is a security baseline, not a claim of complete production security. Before
 
 ## Router and firmware safety
 
-A router must not be offered a firmware image until its exact model, hardware revision, flash layout, and OpenWrt target are verified. Similar model names do not prove compatibility. The catalog currently stores candidate profiles as unsupported by default; adding a record does not mean a firmware image exists or is safe to flash.
+Set `ROUTER_MASTER_KEY` (separate from `JWT_SECRET_KEY`) in production; per-router keys are derived from it. A router must not be offered a firmware image until its exact model, hardware revision, flash layout, and OpenWrt target are verified. Similar model names do not prove compatibility. The catalog currently stores candidate profiles as unsupported by default; adding a record does not mean a firmware image exists or is safe to flash.
 
 ## Hotspot API
 
-Authenticated administrators can manage plans at `GET/POST /hotspot/plans`, issue up to 100 voucher codes per request at `POST /hotspot/vouchers`, and list issued codes at `GET /hotspot/vouchers`. Voucher codes are generated server-side and linked to an active plan. Voucher redemption, router enforcement, customer identity, and live session tracking are not implemented yet.
+Authenticated administrators manage plans at `GET/POST /hotspot/plans`, issue up to 100 voucher codes per request at `POST /hotspot/vouchers`, and list codes at `GET /hotspot/vouchers`. Captive portals redeem codes at `POST /hotspot/redeem` (`code`, `client_mac`, `router_id`); admins list and revoke sessions at `/hotspot/sessions`.
 
 ## Payments
 
-No real payments are enabled. Payment success must be verified server-to-server using official provider integration and signed webhooks; a browser redirect or client-side status is not proof of payment.
+Payments are off by default. Payment success must be verified server-to-server using official provider integration and signed webhooks; a browser redirect or client-side status is not proof of payment.
 
 ## License
 

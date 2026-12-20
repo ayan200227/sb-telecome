@@ -1,11 +1,14 @@
 """SB TELECOME API entry point."""
 
+import asyncio
 import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.httpsredirect import HTTPSRedirectMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
 from redis.asyncio import Redis
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -14,6 +17,29 @@ from app.config import settings
 from app.database import Base, engine
 from app.routers import router as router_catalog
 from app.hotspot import router as hotspot_router
+from app.agent import router as agent_router
+from app.audit_api import router as audit_router
+from app.customers import router as customers_router
+from app.database import SessionLocal
+from app.devices import router as devices_router
+from app.firmware import router as firmware_router
+from app.hotspot_sessions import expire_sessions, router as sessions_router
+from app.payments import router as payments_router
+
+
+async def _sweep_sessions_forever(interval: int) -> None:
+    """Periodically expire finished hotspot sessions and queue router deauthorizations."""
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            await asyncio.to_thread(_sweep_once)
+        except Exception:  # keep the loop alive; the next tick retries
+            pass
+
+
+def _sweep_once() -> None:
+    with SessionLocal() as db:
+        expire_sessions(db)
 
 
 @asynccontextmanager
@@ -27,9 +53,14 @@ async def lifespan(app: FastAPI):
         app.state.redis = redis_client
     elif settings.app_env.lower() == "production":
         raise RuntimeError("REDIS_URL is required in production for shared rate limiting.")
+    sweeper = None
+    if settings.session_sweep_seconds > 0 and settings.app_env.lower() != "test":
+        sweeper = asyncio.create_task(_sweep_sessions_forever(settings.session_sweep_seconds))
     try:
         yield
     finally:
+        if sweeper is not None:
+            sweeper.cancel()
         if app.state.redis is not None:
             await app.state.redis.aclose()
 
@@ -37,8 +68,8 @@ async def lifespan(app: FastAPI):
 production = settings.app_env.lower() == "production"
 app = FastAPI(
     title="SB TELECOME API",
-    version="0.5.0",
-    description="Backend foundation for router and hotspot management.",
+    version="0.6.0",
+    description="Router and hotspot management platform backend.",
     lifespan=lifespan,
     docs_url=None if production else "/docs",
     redoc_url=None if production else "/redoc",
@@ -78,6 +109,11 @@ async def security_and_rate_limit(request: Request, call_next):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Cache-Control"] = "no-store"
+    if request.url.path.startswith("/admin"):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+            "img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        )
     if production:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
@@ -86,8 +122,16 @@ async def security_and_rate_limit(request: Request, call_next):
 app.include_router(auth_router)
 app.include_router(router_catalog)
 app.include_router(hotspot_router)
+app.include_router(sessions_router)
+app.include_router(devices_router)
+app.include_router(agent_router)
+app.include_router(customers_router)
+app.include_router(payments_router)
+app.include_router(firmware_router)
+app.include_router(audit_router)
+app.mount("/admin", StaticFiles(directory=Path(__file__).parent / "static" / "admin", html=True), name="admin-ui")
 
 
 @app.get("/health", tags=["system"])
 async def health_check() -> dict[str, str]:
-    return {"status": "ok", "service": "sb-telecome-api", "version": "0.5.0"}
+    return {"status": "ok", "service": "sb-telecome-api", "version": "0.6.0"}
