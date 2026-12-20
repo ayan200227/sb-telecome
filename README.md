@@ -16,9 +16,10 @@ This repository is an early backend foundation, not a production service. Implem
 - Public voucher redemption with duplicate-use and expiry protection.
 - Admin API updates for router catalog records and hotspot plans.
 - Same-origin administrator web interface for managing router models, plans, and vouchers.
+- One-time router enrollment codes and admin-controlled per-router license issue/revocation with optional expiry.
 - Basic API tests for authentication, router catalog, hotspot plans, and voucher issuance; GitHub Actions CI workflow.
 
-Not implemented yet: actual OpenWrt image compilation, device flashing, router connectivity/management, customer accounts, live hotspot session enforcement, payment gateway processing, and production hosting.
+Not implemented yet: actual OpenWrt image compilation, device flashing, a router-side enrollment/license agent, live hotspot session enforcement, customer accounts, payment gateway processing, and production hosting.
 
 ## Repository layout
 
@@ -90,11 +91,15 @@ This is a security baseline, not a claim of complete production security. Before
 
 ## Router and firmware safety
 
-A router must not be offered a firmware image until its exact model, hardware revision, flash layout, and OpenWrt target are verified. Similar model names do not prove compatibility. The catalog currently stores candidate profiles as unsupported by default; adding a record does not mean a firmware image exists or is safe to flash.
+A router must not be offered a firmware image until its exact model, hardware revision, flash layout, and OpenWrt target are verified. Similar model names do not prove compatibility. Build a separate image for each verified hardware profile; there is no safe universal image for different routers. The catalog stores candidate profiles as unsupported by default; adding a record does not mean a firmware image exists or is safe to flash. A shared licensing API can serve multiple verified models, but the firmware build and recovery procedure remain model-specific.
 
-## Hotspot API
+## Hotspot and router license APIs
 
 Authenticated administrators can manage plans at `GET/POST/PATCH /hotspot/plans`, issue up to 100 voucher codes per request at `POST /hotspot/vouchers`, and list issued codes at `GET /hotspot/vouchers`. `POST /hotspot/vouchers/redeem` atomically redeems an unexpired voucher for an active plan. Router enforcement, customer identity, and live session tracking are not implemented yet.
+
+Administrators can generate a 24-hour, one-time enrollment code for a verified router model at `POST /router-devices/enrollments`. A router agent exchanges the code and its generated device UUID at `POST /router-devices/enroll`, then receives a unique bearer token. Admins can issue an optional-expiry license at `POST /router-devices/{id}/license`, revoke it with `DELETE` on that route, and list device/license status at `GET /router-devices`. An enrolled router checks authorization at `POST /router-devices/license/check`; only the device token is returned at enrollment and only its hash is stored.
+
+The router-side agent and hotspot switch are not included yet. A `hotspot_enabled` response is authorization state only; it does not configure or enforce OpenWrt services until a compatible agent is built and installed.
 
 ## Payments
 

@@ -47,6 +47,36 @@ class RouterModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
+class RouterDevice(Base):
+    """A physical router enrolled to receive an administrator-issued license."""
+
+    __tablename__ = "router_devices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    router_model_id: Mapped[int] = mapped_column(ForeignKey("router_models.id"), nullable=False, index=True)
+    device_uid: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    claim_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    claim_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    device_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    firmware_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    enrolled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class RouterLicense(Base):
+    """An administrator-issued, revocable license for one enrolled router."""
+
+    __tablename__ = "router_licenses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("router_devices.id", ondelete="CASCADE"), index=True, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
 class HotspotPlan(Base):
     """A purchasable hotspot access plan; prices are stored in paisa."""
 

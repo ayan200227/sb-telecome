@@ -12,6 +12,7 @@ Use defense in depth: prevent unauthorized access, limit blast radius, detect su
 - Redis-backed per-IP request limits (5 login attempts/minute and 120 API requests/minute).
 - Production configuration rejects SQLite and requires PostgreSQL and Redis.
 - Alembic migrations are required before application startup; production startup fails closed if the database is not at the current revision.
+- Router enrollment uses expiring one-time claim codes; routers receive unique bearer credentials that are stored as hashes and can be revoked.
 - HTTPS redirect, HSTS, trusted-host allowlist, no interactive API docs in production.
 - Security response headers.
 - CI API tests, dependency audit, Bandit static scan, Gitleaks secret scan, and CodeQL analysis.
@@ -24,7 +25,7 @@ Use defense in depth: prevent unauthorized access, limit blast radius, detect su
 4. Put the API behind a managed WAF/DDoS-protected reverse proxy; configure trusted proxy IPs correctly. Never trust arbitrary client-supplied forwarding headers.
 5. Apply rate limits by IP, account, device, and endpoint; add credential-stuffing detection, temporary lockout, and alerting.
 6. Add append-only security audit events for logins, MFA changes, admin actions, router commands, payment events, and credential rotation. Never log passwords, tokens, or payment secrets.
-7. Require per-device cryptographic identity, mutual TLS or equivalent authenticated channels, signed commands, replay protection, and revocation for routers.
+7. Upgrade router authentication beyond bearer-token polling before production: require per-device cryptographic identity, mutual TLS or equivalent authenticated channels, signed commands, replay protection, and revocation.
 8. Verify payment webhooks cryptographically, enforce idempotency, reconcile with provider APIs, and never trust browser redirects as proof of payment.
 9. Add a documented incident response plan, secret rotation, restore drills, external penetration test, dependency/SBOM review, and privacy/data-retention controls.
 

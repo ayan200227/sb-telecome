@@ -9,7 +9,7 @@ The first service is a FastAPI application. It exposes authentication, administr
 1. **Identity and access** — secure operator accounts, password hashing, session/token lifecycle, and role-based authorization.
 2. **Router inventory** — router model, exact hardware revision, OpenWrt target, flash layout, and verified image profile.
 3. **Firmware builder** — isolated build workers, pinned OpenWrt source/version, checksums, build logs, and artifact retention.
-4. **Hotspot control plane** — customers, plans, vouchers, active sessions, quotas, and bandwidth policies.
+4. **Hotspot control plane** — plans, vouchers, device enrollment and licenses; customer accounts, active sessions, quotas, and bandwidth enforcement remain future work.
 5. **Payment adapters** — official provider APIs, signed webhook validation, idempotency, and reconciliation.
 6. **Administration UI** — tenant/operator workflows and audit history.
 
@@ -17,6 +17,8 @@ The first service is a FastAPI application. It exposes authentication, administr
 
 - Never assume two routers with similar names use the same hardware target.
 - Require exact model and hardware revision before selecting an image.
+- Build and publish a separate image for each verified hardware profile; never provide one generic image for multiple router models.
+- Keep the licensing protocol model-independent, while validating each device against its registered and verified hardware profile.
 - Build and test in an isolated worker; do not run firmware build commands inside the API process.
 - Publish image checksum, source revision, target profile, and build log with every artifact.
 - Clearly label unsupported devices; do not offer a flash image for them.

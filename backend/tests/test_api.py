@@ -57,6 +57,8 @@ def test_admin_interface_is_served_with_a_restrictive_csp(client):
     response = client.get("/admin")
     assert response.status_code == 200
     assert "Admin dashboard" in response.text
+    assert "Device licenses" in response.text
+    assert "Generate claim code" in response.text
     assert "script-src 'self'" in response.headers["content-security-policy"]
 
     script = client.get("/admin/assets/admin.js")
@@ -309,4 +311,97 @@ def test_update_rejects_duplicate_plan_and_router_keys(client):
     assert client.patch(f"/hotspot/plans/{second_plan.json()['id']}", json={
         "name": "First Plan",
     }).status_code == 409
+    app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_router_enrollment_license_issue_and_revocation(client):
+    assert client.get("/router-devices").status_code == 401
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=1, email="admin@example.com", password_hash="not-used", is_admin=True
+    )
+    assert client.get("/router-devices").status_code == 200
+    unverified_model = client.post("/router-models", json={
+        "vendor": "Example",
+        "model": "License Router",
+        "hardware_revision": "v1",
+        "openwrt_target": "test/target",
+        "profile": "license_router",
+    })
+    assert unverified_model.status_code == 201
+    model_id = unverified_model.json()["id"]
+    assert client.post("/router-devices/enrollments", json={"router_model_id": model_id}).status_code == 409
+    assert client.patch(f"/router-models/{model_id}", json={"supported": True}).status_code == 200
+
+    enrollment = client.post("/router-devices/enrollments", json={"router_model_id": model_id})
+    assert enrollment.status_code == 201
+    claim_code = enrollment.json()["claim_code"]
+    assert len(claim_code) >= 40
+    assert "claim_code" not in client.get("/router-devices").json()[0]
+
+    claimed = client.post("/router-devices/enroll", json={
+        "claim_code": claim_code,
+        "device_uid": "b8957f13-965c-49cc-a3d0-84936d88620d",
+        "firmware_version": "test-build",
+    })
+    assert claimed.status_code == 200
+    device_token = claimed.json()["device_token"]
+    headers = {"Authorization": f"Bearer {device_token}"}
+    assert client.post("/router-devices/enroll", json={
+        "claim_code": claim_code,
+        "device_uid": "b8957f13-965c-49cc-a3d0-84936d88620d",
+    }).status_code == 404
+
+    check_url = "/router-devices/license/check"
+    status_before_license = client.post(check_url, headers=headers)
+    assert status_before_license.status_code == 200
+    assert status_before_license.json() == {
+        "licensed": False,
+        "hotspot_enabled": False,
+        "expires_at": None,
+        "reason": "license_missing",
+    }
+    inventory = client.get("/router-devices").json()[0]
+    assert inventory["firmware_version"] == "test-build"
+    assert inventory["last_seen_at"] is not None
+
+    device_id = enrollment.json()["device_id"]
+    expired = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+    assert client.post(f"/router-devices/{device_id}/license", json={"expires_at": expired}).status_code == 422
+    expiry = (datetime.now(timezone(timedelta(hours=5, minutes=30))) + timedelta(days=2)).isoformat()
+    licensed = client.post(f"/router-devices/{device_id}/license", json={"expires_at": expiry})
+    assert licensed.status_code == 200
+    assert licensed.json()["license_active"] is True
+    assert client.post(check_url, headers=headers).json()["hotspot_enabled"] is True
+
+    other_model = client.post("/router-models", json={
+        "vendor": "Example",
+        "model": "Another License Router",
+        "hardware_revision": "v2",
+        "openwrt_target": "other/target",
+        "profile": "another_license_router",
+    })
+    assert other_model.status_code == 201
+    other_model_id = other_model.json()["id"]
+    assert client.patch(f"/router-models/{other_model_id}", json={"supported": True}).status_code == 200
+    other_enrollment = client.post("/router-devices/enrollments", json={"router_model_id": other_model_id})
+    assert other_enrollment.status_code == 201
+    other_claim = client.post("/router-devices/enroll", json={
+        "claim_code": other_enrollment.json()["claim_code"],
+        "device_uid": "359f73f2-4c96-4ab9-a711-110f53eae8df",
+    })
+    assert other_claim.status_code == 200
+    assert client.post(
+        f"/router-devices/{other_enrollment.json()['device_id']}/license",
+        json={},
+    ).status_code == 200
+    assert client.post(check_url, headers={
+        "Authorization": f"Bearer {other_claim.json()['device_token']}",
+    }).json()["hotspot_enabled"] is True
+
+    revoked = client.delete(f"/router-devices/{device_id}/license")
+    assert revoked.status_code == 200
+    assert revoked.json()["license_active"] is False
+    assert client.post(check_url, headers=headers).json()["reason"] == "license_revoked"
+    assert client.post(f"/router-devices/{device_id}/revoke").status_code == 200
+    assert client.post(check_url, headers=headers).status_code == 401
     app.dependency_overrides.pop(get_current_user, None)

@@ -19,6 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.auth import router as auth_router
 from app.config import settings
 from app.database import engine
+from app.device_licenses import router as device_license_router
 from app.routers import router as router_catalog
 from app.hotspot import router as hotspot_router
 
@@ -110,6 +111,7 @@ async def security_and_rate_limit(request: Request, call_next):
 app.include_router(auth_router)
 app.include_router(router_catalog)
 app.include_router(hotspot_router)
+app.include_router(device_license_router)
 
 
 @app.get("/admin", include_in_schema=False)

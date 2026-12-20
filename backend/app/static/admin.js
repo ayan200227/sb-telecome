@@ -15,6 +15,7 @@ let refreshToken = null;
 let plans = [];
 let routers = [];
 let vouchers = [];
+let devices = [];
 let noticeTimer;
 let refreshPromise = null;
 
@@ -162,6 +163,65 @@ function renderRouters() {
   }
   document.querySelector("#routers-empty").hidden = routers.length > 0;
   document.querySelector("#router-count").textContent = String(routers.length);
+  const modelSelect = document.querySelector("#enrollment-model");
+  const selectedModel = modelSelect.value;
+  modelSelect.replaceChildren();
+  for (const router of routers.filter((item) => item.supported)) {
+    const option = element("option", `${router.vendor} ${router.model} · ${router.hardware_revision}`);
+    option.value = String(router.id);
+    modelSelect.append(option);
+  }
+  if (routers.some((router) => String(router.id) === selectedModel && router.supported)) {
+    modelSelect.value = selectedModel;
+  }
+  document.querySelector("#enrollment-form button[type=submit]").disabled = modelSelect.options.length === 0;
+}
+
+function renderDevices() {
+  const body = document.querySelector("#devices-body");
+  body.replaceChildren();
+  for (const device of devices) {
+    const row = document.createElement("tr");
+    const hardwareCell = document.createElement("td");
+    hardwareCell.append(element("strong", device.router_model));
+    addCell(row, hardwareCell);
+    addCell(row, device.device_uid || "—");
+    addCell(row, device.firmware_version || "—");
+    addCell(row, element("span", device.is_enrolled ? "Enrolled" : "Awaiting claim", `badge ${device.is_enrolled ? "active" : ""}`));
+    let licenseStatus = "Not issued";
+    let licenseClass = "";
+    if (device.license_active) {
+      licenseStatus = "Active";
+      licenseClass = "active";
+    } else if (device.license_revoked_at) {
+      licenseStatus = "Revoked";
+      licenseClass = "paused";
+    } else if (device.license_expires_at && new Date(device.license_expires_at).getTime() <= Date.now()) {
+      licenseStatus = "Expired";
+      licenseClass = "expired";
+    }
+    addCell(row, element("span", licenseStatus, `badge ${licenseClass}`));
+    addCell(row, device.license_expires_at ? formatDate(device.license_expires_at) : "No expiry");
+    addCell(row, formatDate(device.last_seen_at));
+
+    const actions = document.createElement("td");
+    if (device.is_enrolled && device.is_active) {
+      const issue = element("button", "Issue / renew", "row-action");
+      issue.type = "button";
+      issue.addEventListener("click", () => openLicenseEditor(device));
+      actions.append(issue);
+      const hasUnrevokedLicense = !device.license_revoked_at && (device.license_active || device.license_expires_at);
+      if (hasUnrevokedLicense) {
+        const revoke = element("button", "Revoke", "row-action revoke-action");
+        revoke.type = "button";
+        revoke.addEventListener("click", () => revokeDeviceLicense(device));
+        actions.append(revoke);
+      }
+    }
+    row.append(actions);
+    body.append(row);
+  }
+  document.querySelector("#devices-empty").hidden = devices.length > 0;
 }
 
 function renderVouchers() {
@@ -184,14 +244,16 @@ function renderVouchers() {
 }
 
 async function loadDashboard() {
-  [plans, routers, vouchers] = await Promise.all([
+  [plans, routers, vouchers, devices] = await Promise.all([
     request("/hotspot/plans"),
     request("/router-models"),
     request("/hotspot/vouchers?limit=100"),
+    request("/router-devices"),
   ]);
   renderPlans();
   renderRouters();
   renderVouchers();
+  renderDevices();
 }
 
 async function signIn(email, password) {
@@ -251,8 +313,27 @@ function openRouterEditor(router = null) {
   routerDialog.showModal();
 }
 
+function openLicenseEditor(device) {
+  const form = document.querySelector("#license-form");
+  form.reset();
+  form.elements.device_id.value = String(device.id);
+  document.querySelector("#license-device-label").textContent = `${device.router_model} · ${device.device_uid}`;
+  document.querySelector("#license-dialog").showModal();
+}
+
 function numberOrNull(value) {
   return value === "" ? null : Number(value);
+}
+
+async function revokeDeviceLicense(device) {
+  if (!window.confirm(`Revoke hotspot license for ${device.router_model}?`)) return;
+  try {
+    await request(`/router-devices/${device.id}/license`, { method: "DELETE" });
+    await loadDashboard();
+    showNotice("Router license revoked.");
+  } catch (error) {
+    showNotice(error.message, true);
+  }
 }
 
 loginForm.addEventListener("submit", async (event) => {
@@ -270,6 +351,62 @@ loginForm.addEventListener("submit", async (event) => {
   }
 });
 
+document.querySelector("#enrollment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submitButton = event.submitter;
+  submitButton.disabled = true;
+  document.querySelector("#claim-result").hidden = true;
+  try {
+    const enrollment = await request("/router-devices/enrollments", {
+      method: "POST",
+      body: JSON.stringify({ router_model_id: Number(form.elements.router_model_id.value) }),
+    });
+    document.querySelector("#claim-code-value").textContent = enrollment.claim_code;
+    document.querySelector("#claim-result").hidden = false;
+    await loadDashboard();
+    showNotice("One-time enrollment code created. Share it securely with the customer.");
+  } catch (error) {
+    showNotice(error.message, true);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+document.querySelector("#copy-claim-code").addEventListener("click", async () => {
+  const code = document.querySelector("#claim-code-value").textContent;
+  try {
+    await navigator.clipboard.writeText(code);
+    showNotice("Claim code copied.");
+  } catch {
+    showNotice("Could not copy automatically. Select and copy the claim code manually.", true);
+  }
+});
+
+document.querySelector("#license-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submitButton = event.submitter;
+  submitButton.disabled = true;
+  const payload = {};
+  if (form.elements.expires_at.value) {
+    payload.expires_at = new Date(form.elements.expires_at.value).toISOString();
+  }
+  try {
+    await request(`/router-devices/${form.elements.device_id.value}/license`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    document.querySelector("#license-dialog").close();
+    await loadDashboard();
+    showNotice("Router hotspot license activated.");
+  } catch (error) {
+    showNotice(error.message, true);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
 document.querySelector("#logout-button").addEventListener("click", async () => {
   try {
     await request("/auth/logout", { method: "POST" });
@@ -282,7 +419,7 @@ document.querySelector("#logout-button").addEventListener("click", async () => {
 document.querySelectorAll("[data-tab]").forEach((tab) => {
   tab.addEventListener("click", () => {
     document.querySelectorAll("[data-tab]").forEach((item) => item.classList.toggle("active", item === tab));
-    for (const name of ["plans", "vouchers", "routers"]) {
+    for (const name of ["plans", "vouchers", "routers", "licenses"]) {
       document.querySelector(`#panel-${name}`).hidden = tab.dataset.tab !== name;
     }
   });
