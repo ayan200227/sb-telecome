@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="bn">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#102a43">
+    <link rel="icon" type="image/svg+xml" href="/admin/assets/favicon.svg">
+    <title>SB TELECOME | Admin</title>
+    <link rel="stylesheet" href="/admin/assets/admin.css">
+    <script src="/admin/assets/admin.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <section id="login-view" class="login-layout">
+        <div class="brand-panel">
+          <div class="brand-mark">SB</div>
+          <p class="eyebrow">NETWORK CONTROL CENTER</p>
+          <h1>আপনার নেটওয়ার্ক,<br>এক জায়গায়।</h1>
+          <p class="muted">Router catalog, hotspot plans এবং voucher পরিচালনা করুন।</p>
+          <div class="brand-line"></div>
+          <p class="small muted">SB TELECOME · Admin</p>
+        </div>
+        <form id="login-form" class="login-card">
+          <p class="eyebrow">ADMIN ACCESS</p>
+          <h2>স্বাগতম</h2>
+          <p class="muted">আপনার administrator account দিয়ে sign in করুন।</p>
+          <label for="login-email">ইমেইল</label>
+          <input id="login-email" name="email" type="email" autocomplete="username" required>
+          <label for="login-password">পাসওয়ার্ড</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+          <button class="button primary full" type="submit">Sign in <span aria-hidden="true">→</span></button>
+          <p id="login-error" class="form-error" role="alert"></p>
+          <p class="small muted">নিরাপত্তার জন্য session এই tab বন্ধ করলে শেষ হবে।</p>
+        </form>
+      </section>
+
+      <section id="app-view" class="app-view" hidden>
+        <header class="topbar">
+          <a class="brand" href="/admin" aria-label="SB TELECOME Admin home">
+            <span class="brand-mark small-mark">SB</span>
+            <span>SB <b>TELECOME</b><small>CONTROL CENTER</small></span>
+          </a>
+          <div class="account">
+            <span id="account-email" class="account-email"></span>
+            <button id="logout-button" class="button ghost" type="button">Sign out</button>
+          </div>
+        </header>
+
+        <section class="page-heading">
+          <div>
+            <p class="eyebrow">OPERATIONS</p>
+            <h1>Admin dashboard</h1>
+            <p class="muted">আপনার router catalog, plans এবং vouchers পরিচালনা করুন।</p>
+          </div>
+          <span class="status-pill"><span class="status-dot"></span> API connected</span>
+        </section>
+
+        <div id="notice" class="notice" role="status" hidden></div>
+
+        <section class="stats" aria-label="Overview">
+          <article class="stat-card"><span>Router models</span><strong id="router-count">—</strong><small>Catalog entries</small></article>
+          <article class="stat-card"><span>Active plans</span><strong id="plan-count">—</strong><small>Available plans</small></article>
+          <article class="stat-card"><span>Vouchers</span><strong id="voucher-count">—</strong><small>Recently issued</small></article>
+        </section>
+
+        <nav class="tabs" aria-label="Management sections">
+          <button class="tab active" data-tab="plans" type="button">Hotspot plans</button>
+          <button class="tab" data-tab="vouchers" type="button">Vouchers</button>
+          <button class="tab" data-tab="routers" type="button">Router catalog</button>
+        </nav>
+
+        <section id="panel-plans" class="panel">
+          <div class="section-heading">
+            <div><h2>Hotspot plans</h2><p class="muted">Create, update and pause service plans.</p></div>
+            <button class="button primary" data-open-dialog="plan-dialog" type="button">＋ New plan</button>
+          </div>
+          <div class="table-wrap">
+            <table><thead><tr><th>Plan</th><th>Price</th><th>Duration</th><th>Speed</th><th>Status</th><th></th></tr></thead><tbody id="plans-body"></tbody></table>
+            <p id="plans-empty" class="empty" hidden>No plans yet. Create your first hotspot plan.</p>
+          </div>
+        </section>
+
+        <section id="panel-vouchers" class="panel" hidden>
+          <div class="section-heading">
+            <div><h2>Vouchers</h2><p class="muted">Issue single-use access codes and review recent batches.</p></div>
+          </div>
+          <form id="voucher-form" class="inline-form">
+            <label>Plan<select id="voucher-plan" name="plan_id" required></select></label>
+            <label>Quantity<input name="quantity" type="number" min="1" max="100" value="10" required></label>
+            <label>Expiry (optional)<input name="expires_at" type="datetime-local"></label>
+            <button class="button primary" type="submit">Issue vouchers</button>
+          </form>
+          <div class="table-wrap">
+            <table><thead><tr><th>Code</th><th>Plan</th><th>Issued</th><th>Expires</th><th>Status</th></tr></thead><tbody id="vouchers-body"></tbody></table>
+            <p id="vouchers-empty" class="empty" hidden>No vouchers found.</p>
+          </div>
+        </section>
+
+        <section id="panel-routers" class="panel" hidden>
+          <div class="section-heading">
+            <div><h2>Router catalog</h2><p class="muted">Manage exact hardware revisions. New entries remain unsupported until verified.</p></div>
+            <button class="button primary" data-open-dialog="router-dialog" type="button">＋ Add router</button>
+          </div>
+          <div class="table-wrap">
+            <table><thead><tr><th>Hardware</th><th>Revision</th><th>OpenWrt target</th><th>Profile</th><th>Status</th><th></th></tr></thead><tbody id="routers-body"></tbody></table>
+            <p id="routers-empty" class="empty" hidden>No router models registered.</p>
+          </div>
+        </section>
+        <footer class="footer">SB TELECOME <span>·</span> Admin tools <span>·</span> Voucher redemption does not yet activate a router session.</footer>
+      </section>
+    </main>
+
+    <dialog id="plan-dialog" class="edit-dialog">
+      <form id="plan-form" method="dialog">
+        <div class="dialog-heading"><div><p class="eyebrow">HOTSPOT</p><h2 id="plan-dialog-title">New plan</h2></div><button class="icon-button" data-close-dialog type="button" aria-label="Close">×</button></div>
+        <input name="id" type="hidden">
+        <label>Plan name<input name="name" minlength="2" maxlength="120" required></label>
+        <div class="form-grid">
+          <label>Price (paisa)<input name="price_paisa" type="number" min="0" max="100000000" required></label>
+          <label>Duration (minutes)<input name="duration_minutes" type="number" min="1" max="525600" required></label>
+          <label>Download (kbps)<input name="download_kbps" type="number" min="1" placeholder="Unlimited"></label>
+          <label>Upload (kbps)<input name="upload_kbps" type="number" min="1" placeholder="Unlimited"></label>
+          <label>Data limit (MB)<input name="data_limit_mb" type="number" min="1" placeholder="Unlimited"></label>
+          <label>Devices<input name="device_limit" type="number" min="1" max="100" value="1" required></label>
+        </div>
+        <label class="check-row"><input name="is_active" type="checkbox" checked> Plan is active</label>
+        <div class="dialog-actions"><button class="button ghost" data-close-dialog type="button">Cancel</button><button class="button primary" type="submit">Save plan</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="router-dialog" class="edit-dialog">
+      <form id="router-form" method="dialog">
+        <div class="dialog-heading"><div><p class="eyebrow">DEVICE CATALOG</p><h2 id="router-dialog-title">Add router</h2></div><button class="icon-button" data-close-dialog type="button" aria-label="Close">×</button></div>
+        <input name="id" type="hidden">
+        <label>Vendor<input name="vendor" maxlength="80" required></label>
+        <label>Model<input name="model" maxlength="120" required></label>
+        <label>Hardware revision<input name="hardware_revision" maxlength="80" required></label>
+        <label>OpenWrt target<input name="openwrt_target" maxlength="120" required></label>
+        <label>Image profile<input name="profile" maxlength="120" required></label>
+        <label>Notes<textarea name="notes" maxlength="1000" rows="3"></textarea></label>
+        <label class="check-row"><input name="supported" type="checkbox"> Hardware and profile verified</label>
+        <p class="small muted">Only enable support after confirming the exact hardware, flash layout and OpenWrt profile.</p>
+        <div class="dialog-actions"><button class="button ghost" data-close-dialog type="button">Cancel</button><button class="button primary" type="submit">Save router</button></div>
+      </form>
+    </dialog>
+  </body>
+</html>

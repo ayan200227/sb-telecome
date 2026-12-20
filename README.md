@@ -15,16 +15,20 @@ This repository is an early backend foundation, not a production service. Implem
 - Admin-only bulk single-use voucher code issuance and listing, linked to active plans.
 - Public voucher redemption with duplicate-use and expiry protection.
 - Admin API updates for router catalog records and hotspot plans.
+- Same-origin administrator web interface for managing router models, plans, and vouchers.
 - Basic API tests for authentication, router catalog, hotspot plans, and voucher issuance; GitHub Actions CI workflow.
 
-Not implemented yet: actual OpenWrt image compilation, device flashing, router connectivity/management, customer accounts, live hotspot session enforcement, payment gateway processing, production hosting, and a finished web admin interface.
+Not implemented yet: actual OpenWrt image compilation, device flashing, router connectivity/management, customer accounts, live hotspot session enforcement, payment gateway processing, and production hosting.
 
 ## Repository layout
 
 ```text
 backend/
   app/                  FastAPI application
+    static/             Same-origin administrator interface
+  migrations/            Alembic schema migrations
   tests/                API tests
+  alembic.ini            Migration configuration
   requirements.txt      Runtime dependencies
   requirements-dev.txt  Test dependencies
 docs/
@@ -47,7 +51,9 @@ alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/docs` for the API documentation and `http://127.0.0.1:8000/health` for the health check.
+Open `http://127.0.0.1:8000/admin` for the administrator interface, `http://127.0.0.1:8000/docs` for API documentation, and `http://127.0.0.1:8000/health` for the database-backed health check.
+
+The admin UI keeps access and refresh tokens in memory only. Closing or reloading the tab ends the local session; sign in again rather than persisting bearer tokens in browser storage.
 
 Run tests:
 

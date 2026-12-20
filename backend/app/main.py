@@ -9,10 +9,11 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.httpsredirect import HTTPSRedirectMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.auth import router as auth_router
@@ -60,6 +61,8 @@ app = FastAPI(
     redoc_url=None if production else "/redoc",
     openapi_url=None if production else "/openapi.json",
 )
+static_directory = Path(__file__).resolve().parent / "static"
+app.mount("/admin/assets", StaticFiles(directory=static_directory), name="admin-assets")
 
 if production:
     allowed_hosts = [host.strip() for host in os.environ.get("ALLOWED_HOSTS", "").split(",") if host.strip()]
@@ -94,6 +97,11 @@ async def security_and_rate_limit(request: Request, call_next):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Cache-Control"] = "no-store"
+    if request.url.path == "/admin":
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; base-uri 'self'; object-src 'none'; "
+            "frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'"
+        )
     if production:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
@@ -102,6 +110,11 @@ async def security_and_rate_limit(request: Request, call_next):
 app.include_router(auth_router)
 app.include_router(router_catalog)
 app.include_router(hotspot_router)
+
+
+@app.get("/admin", include_in_schema=False)
+def admin_interface() -> FileResponse:
+    return FileResponse(static_directory / "admin.html")
 
 
 @app.get("/health", tags=["system"])

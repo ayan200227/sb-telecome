@@ -1,0 +1,387 @@
+"use strict";
+
+const loginView = document.querySelector("#login-view");
+const appView = document.querySelector("#app-view");
+const loginForm = document.querySelector("#login-form");
+const loginError = document.querySelector("#login-error");
+const notice = document.querySelector("#notice");
+const planDialog = document.querySelector("#plan-dialog");
+const routerDialog = document.querySelector("#router-dialog");
+const planForm = document.querySelector("#plan-form");
+const routerForm = document.querySelector("#router-form");
+
+let accessToken = null;
+let refreshToken = null;
+let plans = [];
+let routers = [];
+let vouchers = [];
+let noticeTimer;
+let refreshPromise = null;
+
+function showNotice(message, isError = false) {
+  window.clearTimeout(noticeTimer);
+  notice.textContent = message;
+  notice.classList.toggle("error", isError);
+  notice.hidden = false;
+  noticeTimer = window.setTimeout(() => { notice.hidden = true; }, 5000);
+}
+
+function showLogin(message = "") {
+  accessToken = null;
+  refreshToken = null;
+  appView.hidden = true;
+  loginView.hidden = false;
+  loginForm.reset();
+  loginError.textContent = message;
+}
+
+function refreshAccessToken() {
+  if (!refreshToken) return Promise.resolve(false);
+  if (!refreshPromise) {
+    refreshPromise = fetch("/auth/refresh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    }).then(async (response) => {
+      if (!response.ok) return false;
+      const tokens = await response.json();
+      accessToken = tokens.access_token;
+      refreshToken = tokens.refresh_token;
+      return true;
+    }).catch(() => false).finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
+async function request(path, options = {}, canRefresh = true) {
+  const headers = new Headers(options.headers || {});
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  if (options.body && !(options.body instanceof URLSearchParams)) {
+    headers.set("Content-Type", "application/json");
+  }
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 401 && canRefresh && path !== "/auth/token" && path !== "/auth/refresh") {
+    if (await refreshAccessToken()) return request(path, options, false);
+    showLogin("Session expired. আবার sign in করুন।");
+    throw new Error("Session expired");
+  }
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`;
+    try {
+      const body = await response.json();
+      if (typeof body.detail === "string") message = body.detail;
+      else if (Array.isArray(body.detail)) message = body.detail.map((item) => item.msg).join(", ");
+    } catch {
+      // Keep the HTTP status when the server does not return JSON.
+    }
+    throw new Error(message);
+  }
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  if (className) node.className = className;
+  return node;
+}
+
+function addCell(row, content, className) {
+  const cell = document.createElement("td");
+  if (content instanceof Node) cell.append(content);
+  else cell.textContent = content === undefined || content === null || content === "" ? "—" : String(content);
+  if (className) cell.className = className;
+  row.append(cell);
+  return cell;
+}
+
+function formatPrice(paisa) {
+  return new Intl.NumberFormat("en-BD", { style: "currency", currency: "BDT" }).format(paisa / 100);
+}
+
+function formatDate(value) {
+  if (!value) return "No expiry";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+}
+
+function renderPlans() {
+  const body = document.querySelector("#plans-body");
+  body.replaceChildren();
+  for (const plan of plans) {
+    const row = document.createElement("tr");
+    const nameCell = document.createElement("td");
+    nameCell.append(element("strong", plan.name));
+    nameCell.append(element("span", `${plan.device_limit} device${plan.device_limit === 1 ? "" : "s"}`, "subtext"));
+    addCell(row, nameCell);
+    addCell(row, formatPrice(plan.price_paisa));
+    addCell(row, `${plan.duration_minutes} min`);
+    addCell(row, `${plan.download_kbps || "∞"} / ${plan.upload_kbps || "∞"} kbps`);
+    addCell(row, element("span", plan.is_active ? "Active" : "Paused", `badge ${plan.is_active ? "active" : "paused"}`));
+    const action = element("button", "Edit", "row-action");
+    action.type = "button";
+    action.addEventListener("click", () => openPlanEditor(plan));
+    addCell(row, action);
+    body.append(row);
+  }
+  document.querySelector("#plans-empty").hidden = plans.length > 0;
+  document.querySelector("#plan-count").textContent = String(plans.filter((plan) => plan.is_active).length);
+  const select = document.querySelector("#voucher-plan");
+  const selected = select.value;
+  select.replaceChildren();
+  for (const plan of plans.filter((item) => item.is_active)) {
+    const option = element("option", `${plan.name} · ${formatPrice(plan.price_paisa)}`);
+    option.value = String(plan.id);
+    select.append(option);
+  }
+  if (plans.some((plan) => String(plan.id) === selected && plan.is_active)) select.value = selected;
+  document.querySelector("#voucher-form button[type=submit]").disabled = select.options.length === 0;
+}
+
+function renderRouters() {
+  const body = document.querySelector("#routers-body");
+  body.replaceChildren();
+  for (const router of routers) {
+    const row = document.createElement("tr");
+    const hardwareCell = document.createElement("td");
+    hardwareCell.append(element("strong", `${router.vendor} ${router.model}`));
+    if (router.notes) hardwareCell.append(element("span", router.notes, "subtext"));
+    addCell(row, hardwareCell);
+    addCell(row, router.hardware_revision);
+    addCell(row, router.openwrt_target);
+    addCell(row, router.profile);
+    addCell(row, element("span", router.supported ? "Verified" : "Unverified", `badge ${router.supported ? "supported" : "unsupported"}`));
+    const action = element("button", "Edit", "row-action");
+    action.type = "button";
+    action.addEventListener("click", () => openRouterEditor(router));
+    addCell(row, action);
+    body.append(row);
+  }
+  document.querySelector("#routers-empty").hidden = routers.length > 0;
+  document.querySelector("#router-count").textContent = String(routers.length);
+}
+
+function renderVouchers() {
+  const body = document.querySelector("#vouchers-body");
+  body.replaceChildren();
+  const planNames = new Map(plans.map((plan) => [plan.id, plan.name]));
+  for (const voucher of vouchers) {
+    const row = document.createElement("tr");
+    addCell(row, element("strong", voucher.code));
+    addCell(row, planNames.get(voucher.plan_id) || `Plan ${voucher.plan_id}`);
+    addCell(row, formatDate(voucher.created_at));
+    addCell(row, formatDate(voucher.expires_at));
+    const expired = voucher.expires_at && new Date(voucher.expires_at).getTime() <= Date.now();
+    const state = voucher.redeemed_at ? "Redeemed" : expired ? "Expired" : "Unused";
+    addCell(row, element("span", state, `badge ${voucher.redeemed_at ? "redeemed" : expired ? "expired" : "active"}`));
+    body.append(row);
+  }
+  document.querySelector("#vouchers-empty").hidden = vouchers.length > 0;
+  document.querySelector("#voucher-count").textContent = String(vouchers.length);
+}
+
+async function loadDashboard() {
+  [plans, routers, vouchers] = await Promise.all([
+    request("/hotspot/plans"),
+    request("/router-models"),
+    request("/hotspot/vouchers?limit=100"),
+  ]);
+  renderPlans();
+  renderRouters();
+  renderVouchers();
+}
+
+async function signIn(email, password) {
+  const credentials = new URLSearchParams({ username: email, password });
+  const response = await fetch("/auth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: credentials,
+  });
+  if (!response.ok) {
+    let message = "Sign in failed. Check your email and password.";
+    try {
+      const body = await response.json();
+      if (body.detail) message = body.detail;
+    } catch {
+      // Keep the standard sign-in error for non-JSON responses.
+    }
+    throw new Error(message);
+  }
+  const tokens = await response.json();
+  accessToken = tokens.access_token;
+  refreshToken = tokens.refresh_token;
+  const user = await request("/auth/me");
+  if (!user.is_admin) {
+    showLogin("Administrator access is required.");
+    throw new Error("Administrator access is required.");
+  }
+  document.querySelector("#account-email").textContent = user.email;
+  loginView.hidden = true;
+  appView.hidden = false;
+  await loadDashboard();
+}
+
+function openPlanEditor(plan = null) {
+  planForm.reset();
+  planForm.elements.id.value = plan ? String(plan.id) : "";
+  document.querySelector("#plan-dialog-title").textContent = plan ? "Edit plan" : "New plan";
+  planForm.elements.name.value = plan?.name || "";
+  planForm.elements.price_paisa.value = plan?.price_paisa ?? "";
+  planForm.elements.duration_minutes.value = plan?.duration_minutes ?? "";
+  planForm.elements.download_kbps.value = plan?.download_kbps ?? "";
+  planForm.elements.upload_kbps.value = plan?.upload_kbps ?? "";
+  planForm.elements.data_limit_mb.value = plan?.data_limit_mb ?? "";
+  planForm.elements.device_limit.value = plan?.device_limit ?? 1;
+  planForm.elements.is_active.checked = plan ? plan.is_active : true;
+  planDialog.showModal();
+}
+
+function openRouterEditor(router = null) {
+  routerForm.reset();
+  routerForm.elements.id.value = router ? String(router.id) : "";
+  document.querySelector("#router-dialog-title").textContent = router ? "Edit router" : "Add router";
+  for (const field of ["vendor", "model", "hardware_revision", "openwrt_target", "profile", "notes"]) {
+    routerForm.elements[field].value = router?.[field] || "";
+  }
+  routerForm.elements.supported.checked = router?.supported || false;
+  routerDialog.showModal();
+}
+
+function numberOrNull(value) {
+  return value === "" ? null : Number(value);
+}
+
+loginForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  loginError.textContent = "";
+  const button = loginForm.querySelector("button[type=submit]");
+  button.disabled = true;
+  try {
+    await signIn(loginForm.elements.email.value.trim(), loginForm.elements.password.value);
+  } catch (error) {
+    loginError.textContent = error.message;
+    showLogin(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelector("#logout-button").addEventListener("click", async () => {
+  try {
+    await request("/auth/logout", { method: "POST" });
+  } catch {
+    // Clear the in-memory session even if the server is unreachable.
+  }
+  showLogin();
+});
+
+document.querySelectorAll("[data-tab]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-tab]").forEach((item) => item.classList.toggle("active", item === tab));
+    for (const name of ["plans", "vouchers", "routers"]) {
+      document.querySelector(`#panel-${name}`).hidden = tab.dataset.tab !== name;
+    }
+  });
+});
+
+document.querySelectorAll("[data-open-dialog]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (button.dataset.openDialog === "plan-dialog") openPlanEditor();
+    if (button.dataset.openDialog === "router-dialog") openRouterEditor();
+  });
+});
+
+document.querySelectorAll("[data-close-dialog]").forEach((button) => {
+  button.addEventListener("click", () => button.closest("dialog").close());
+});
+
+planForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submitButton = event.submitter;
+  submitButton.disabled = true;
+  const id = planForm.elements.id.value;
+  const payload = {
+    name: planForm.elements.name.value.trim(),
+    price_paisa: Number(planForm.elements.price_paisa.value),
+    duration_minutes: Number(planForm.elements.duration_minutes.value),
+    download_kbps: numberOrNull(planForm.elements.download_kbps.value),
+    upload_kbps: numberOrNull(planForm.elements.upload_kbps.value),
+    data_limit_mb: numberOrNull(planForm.elements.data_limit_mb.value),
+    device_limit: Number(planForm.elements.device_limit.value),
+    is_active: planForm.elements.is_active.checked,
+  };
+  try {
+    await request(id ? `/hotspot/plans/${id}` : "/hotspot/plans", {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(payload),
+    });
+    planDialog.close();
+    await loadDashboard();
+    showNotice(id ? "Plan updated." : "Plan created.");
+  } catch (error) {
+    showNotice(error.message, true);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+routerForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submitButton = event.submitter;
+  submitButton.disabled = true;
+  const id = routerForm.elements.id.value;
+  const payload = {
+    vendor: routerForm.elements.vendor.value.trim(),
+    model: routerForm.elements.model.value.trim(),
+    hardware_revision: routerForm.elements.hardware_revision.value.trim(),
+    openwrt_target: routerForm.elements.openwrt_target.value.trim(),
+    profile: routerForm.elements.profile.value.trim(),
+    notes: routerForm.elements.notes.value.trim() || null,
+    supported: routerForm.elements.supported.checked,
+  };
+  try {
+    if (id) {
+      await request(`/router-models/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+    } else {
+      const { supported, ...createPayload } = payload;
+      await request("/router-models", { method: "POST", body: JSON.stringify(createPayload) });
+    }
+    routerDialog.close();
+    await loadDashboard();
+    showNotice(id ? "Router updated." : "Router added as unsupported until verified.");
+  } catch (error) {
+    showNotice(error.message, true);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+document.querySelector("#voucher-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submitButton = event.submitter;
+  submitButton.disabled = true;
+  const payload = {
+    plan_id: Number(form.elements.plan_id.value),
+    quantity: Number(form.elements.quantity.value),
+  };
+  if (form.elements.expires_at.value) {
+    payload.expires_at = new Date(form.elements.expires_at.value).toISOString();
+  }
+  try {
+    const issued = await request("/hotspot/vouchers", { method: "POST", body: JSON.stringify(payload) });
+    vouchers = [...issued, ...vouchers].slice(0, 100);
+    renderVouchers();
+    form.elements.quantity.value = "10";
+    form.elements.expires_at.value = "";
+    showNotice(`${issued.length} voucher${issued.length === 1 ? "" : "s"} issued.`);
+  } catch (error) {
+    showNotice(error.message, true);
+  } finally {
+    submitButton.disabled = false;
+  }
+});

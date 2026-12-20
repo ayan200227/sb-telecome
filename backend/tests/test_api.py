@@ -53,6 +53,18 @@ def test_security_headers_are_present(client):
     assert response.headers["cache-control"] == "no-store"
 
 
+def test_admin_interface_is_served_with_a_restrictive_csp(client):
+    response = client.get("/admin")
+    assert response.status_code == 200
+    assert "Admin dashboard" in response.text
+    assert "script-src 'self'" in response.headers["content-security-policy"]
+
+    script = client.get("/admin/assets/admin.js")
+    stylesheet = client.get("/admin/assets/admin.css")
+    assert script.status_code == stylesheet.status_code == 200
+    assert "localStorage" not in script.text
+
+
 def test_router_catalog_requires_authentication(client):
     response = client.get("/router-models")
     assert response.status_code == 401
